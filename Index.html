@@ -1,0 +1,2352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iowa DOT — ITS Radar Health & Telemetry Monitor</title>
+  <style>
+    /* Base theme variables and resets */
+    :root {
+      --bg-base: #0b0f17;
+      --bg-card: #121824;
+      --bg-elevated: #182030;
+      --bg-inset: #080c13;
+      --border-subtle: #202a3c;
+      --border-strong: #2f3d54;
+      --text-primary: #dce4ee;
+      --text-bright: #f8fafc;
+      --text-muted: #8f9fb5;
+      --text-dim: #64748b;
+      --accent-cyan: #38bdf8;
+      --status-emerald: #10b981;
+      --status-green: #22c55e;
+      --status-amber: #f59e0b;
+      --status-red: #ef4444;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .hidden { display: none !important; }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+
+    #runtime-error-banner {
+      background: #450a0a;
+      border-bottom: 2px solid #ef4444;
+      color: #fecaca;
+      padding: 10px 16px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+    }
+
+    /* Layout & header */
+    .container {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    .top-header {
+      background: #0e1420;
+      border-bottom: 1px solid var(--border-strong);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+    }
+
+    .brand-block { display: flex; align-items: center; gap: 10px; }
+
+    .brand-tag {
+      padding: 5px 8px;
+      border-radius: 4px;
+      background: #162238;
+      border: 1px solid #33486b;
+      color: #7dd3fc;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      flex-shrink: 0;
+    }
+
+    .brand-title { font-size: 0.96rem; font-weight: 700; letter-spacing: 0.01em; color: var(--text-bright); }
+    .brand-subtitle { font-size: 0.69rem; font-family: var(--font-mono); color: var(--text-muted); margin-top: 1px; }
+
+    .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .status-summary-pill {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+    }
+
+    .stat-chip { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-online { background: var(--status-green); }
+    .dot-degraded { background: var(--status-amber); }
+    .dot-offline { background: var(--status-red); }
+    .dot-new { background: var(--accent-cyan); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 0.73rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-bright);
+      text-decoration: none;
+      transition: background 0.12s, border-color 0.12s;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg-elevated); border-color: #475569; }
+    .btn-primary { background: #0369a1; border-color: #0284c7; color: #ffffff; }
+    .btn-primary:hover { background: #075985; }
+    .btn-active { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.45); color: #4ade80; }
+    .btn-logging { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.5); color: #fbbf24; }
+    .btn-sm { padding: 4px 8px; font-size: 0.68rem; border-radius: 5px; }
+
+    .main-stack { padding: 14px 0 42px; display: flex; flex-direction: column; gap: 10px; }
+
+    /* Filter cards (districts, metros, hardware models, corridors) */
+    .filter-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 9px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .filter-section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .cards-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .filter-card {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: 5px;
+      padding: 6px 9px;
+      text-align: left;
+      cursor: pointer;
+      color: var(--text-bright);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 118px;
+      flex: 1 1 auto;
+      max-width: 245px;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .filter-card.compact { min-width: 92px; max-width: 148px; padding: 5px 8px; }
+    .filter-card:hover { background: var(--bg-elevated); border-color: var(--border-strong); }
+    .filter-card.active {
+      background: #16243d;
+      border-color: var(--accent-cyan);
+    }
+
+    .fc-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .fc-code { font-family: var(--font-mono); font-size: 0.72rem; font-weight: 800; color: #7dd3fc; }
+    .fc-ratio { font-family: var(--font-mono); font-size: 0.67rem; font-weight: 700; }
+    .fc-title { font-size: 0.71rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fc-bar { width: 100%; height: 3px; background: #1e293b; border-radius: 2px; overflow: hidden; }
+    .fc-bar-fill { height: 100%; background: var(--status-green); }
+
+    /* Search toolbar & collapsible drawers */
+    .toolbar-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 9px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .search-wrap { flex: 1 1 260px; max-width: 420px; min-width: 210px; }
+
+    .search-input {
+      width: 100%;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 6px 10px;
+      color: var(--text-bright);
+      font-size: 0.75rem;
+      outline: none;
+    }
+
+    .search-input:focus { border-color: var(--accent-cyan); }
+    .status-pills-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+
+    .status-pill-btn {
+      padding: 5px 9px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 700;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .status-pill-btn.active { background: #16243d; border-color: var(--accent-cyan); color: #ffffff; }
+
+    .select-input {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 5px 9px;
+      color: var(--text-bright);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .drawer-panel {
+      background: var(--bg-card);
+      border: 1px solid #33486b;
+      border-radius: 6px;
+      padding: 12px;
+    }
+
+    .drawer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+    @media (max-width: 900px) { .drawer-grid { grid-template-columns: 1fr; } }
+
+    .textarea-code {
+      width: 100%;
+      min-height: 76px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 8px;
+      color: #7dd3fc;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      resize: vertical;
+    }
+
+    .logged-chips-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .logged-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: var(--bg-inset);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: #fde68a;
+    }
+
+    /* Interactive Iowa GIS map */
+    .map-panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 6px; overflow: hidden; }
+
+    .map-header {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .map-viewport {
+      position: relative;
+      width: 100%;
+      height: 365px;
+      background: #080c14;
+      overflow: hidden;
+      user-select: none;
+      cursor: grab;
+    }
+
+    .map-viewport:active { cursor: grabbing; }
+    #iowa-gis-svg { width: 100%; height: 100%; display: block; }
+
+    .map-overlay-legend {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      background: rgba(11, 15, 23, 0.92);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .map-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(11, 15, 23, 0.96);
+      border: 1px solid var(--accent-cyan);
+      border-radius: 5px;
+      padding: 6px 9px;
+      font-size: 0.71rem;
+      color: var(--text-bright);
+      z-index: 20;
+      max-width: 260px;
+    }
+
+    /* Radar telemetry cards */
+    .cards-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (max-width: 1120px) { .cards-grid { grid-template-columns: 1fr; } }
+
+    .radar-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .radar-card.status-degraded { border-color: rgba(245, 158, 11, 0.45); }
+    .radar-card.status-offline { border-color: rgba(239, 68, 68, 0.48); }
+    .radar-card.highlighted { border-color: var(--accent-cyan); }
+
+    .rc-header {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 9px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .rc-id { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 800; color: #7dd3fc; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .badge-online { background: rgba(34, 197, 94, 0.14); color: #4ade80; border-color: rgba(34, 197, 94, 0.35); }
+    .badge-degraded { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border-color: rgba(245, 158, 11, 0.35); }
+    .badge-offline { background: rgba(239, 68, 68, 0.16); color: #f87171; border-color: rgba(239, 68, 68, 0.4); }
+    .badge-neutral { background: var(--bg-inset); color: var(--text-primary); border-color: var(--border-strong); }
+    .badge-new { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45); }
+
+    .rc-title { font-size: 0.83rem; font-weight: 700; color: var(--text-bright); margin-top: 2px; }
+    .rc-meta { font-family: var(--font-mono); font-size: 0.66rem; color: var(--text-muted); margin-top: 2px; }
+
+    .rc-location-strip {
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 5px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: var(--text-muted);
+    }
+
+    .lane-table-wrap { overflow-x: auto; }
+    .lane-table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+    .lane-table th {
+      background: #0d131f;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 5px 8px;
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: center;
+    }
+
+    .lane-table th:first-child { text-align: left; padding-left: 12px; }
+    .lane-table td { padding: 6px 8px; border-bottom: 1px solid rgba(32, 42, 60, 0.7); text-align: center; vertical-align: middle; }
+    .lane-table td:first-child { text-align: left; padding-left: 12px; }
+
+    .speed-val { font-family: var(--font-mono); font-weight: 800; font-size: 0.75rem; line-height: 1.1; }
+    .speed-bar-bg { width: 42px; height: 3px; background: #1e293b; border-radius: 2px; margin: 2px auto; overflow: hidden; }
+    .speed-bar-fill { height: 100%; }
+    .count-val { font-family: var(--font-mono); font-size: 0.67rem; color: var(--accent-cyan); font-weight: 700; }
+
+    .rc-footer {
+      background: #0d131f;
+      padding: 6px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      color: var(--text-muted);
+    }
+
+    .pagination-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+
+    /* Diagnostics modal & toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 14, 0.82);
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      width: 100%;
+      max-width: 760px;
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .json-pre {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-subtle);
+      border-radius: 5px;
+      padding: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: #a5f3fc;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      margin-top: 8px;
+    }
+
+    .toast-box {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #0e1624;
+      border: 1px solid var(--accent-cyan);
+      color: var(--text-bright);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      z-index: 80;
+    }
+  </style>
+</head>
+<body>
+  <div id="runtime-error-banner" class="hidden"></div>
+
+  <!-- Top Navigation & Live Feed Controls -->
+  <header class="top-header">
+    <div class="container">
+      <div class="header-inner">
+        <div class="brand-block">
+          <div class="brand-tag">IA DOT</div>
+          <div>
+            <div class="brand-title">ITS Radar Health &amp; Telemetry Monitor</div>
+            <div class="brand-subtitle">Statewide Field Detector Inventory • 5-Interval Lane Speed &amp; Volume Telemetry</div>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <div class="status-summary-pill">
+            <span class="stat-chip" style="color:#4ade80;"><span class="dot dot-online"></span><span id="hdr-online">0</span> UP</span>
+            <span style="color:#334155;">|</span>
+            <span class="stat-chip" style="color:#fbbf24;"><span class="dot dot-degraded"></span><span id="hdr-degraded">0</span> WARN</span>
+            <span style="color:#334155;">|</span>
+            <span class="stat-chip" style="color:#f87171;"><span class="dot dot-offline"></span><span id="hdr-offline">0</span> DOWN</span>
+            <span style="color:#334155;">|</span>
+            <span class="stat-chip" style="color:#38bdf8;"><span class="dot dot-new"></span><span id="hdr-new">0</span> NEW API</span>
+            <span style="color:#334155;">|</span>
+            <span id="hdr-clock" style="color:#94a3b8;">--:--:-- CST</span>
+          </div>
+
+          <button id="btn-autopoll" class="btn" onclick="toggleAutoPoll()">Auto-Poll (60s): OFF</button>
+          <button class="btn btn-primary" onclick="pollLiveApiFeed(true)">Poll Now</button>
+          <button id="btn-csv-drawer" class="btn" onclick="toggleDrawer('csv-logger-drawer')">CSV Logger (<span id="hdr-logged-count">0</span>)</button>
+          <button class="btn" onclick="toggleDrawer('api-sync-drawer')">Live API / Import</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <!-- Traffic Study CSV Logger Drawer -->
+    <section id="csv-logger-drawer" class="drawer-panel hidden">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <strong style="font-size:0.84rem;color:#f8fafc;">Traffic Study CSV Telemetry Logger</strong>
+          <span class="mono" style="font-size:0.69rem;color:#94a3b8;margin-left:8px;">
+            Tracking <strong id="csv-tracked-sensors" style="color:#fbbf24;">0</strong> sensor(s) •
+            Recorded <strong id="csv-row-count" style="color:#38bdf8;">0</strong> lane-interval row(s)
+          </span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button class="btn btn-primary btn-sm" onclick="downloadStudyCsv()">Download Study Data (.CSV)</button>
+          <button class="btn btn-sm" onclick="clearLoggedCsvRows()">Clear Recorded Rows</button>
+          <button class="btn btn-sm" onclick="stopLoggingAllSensors()">Stop Logging All</button>
+          <button class="btn btn-sm" onclick="toggleDrawer('csv-logger-drawer')">Close</button>
+        </div>
+      </div>
+      <div style="font-size:0.71rem;color:#94a3b8;margin-top:6px;">
+        Click <strong>+ Log CSV</strong> on any radar card below to capture its 5-interval rolling speed and lane volume history and continuously record every subsequent poll into an exportable <code>.csv</code> file.
+      </div>
+      <div id="csv-logged-sensors-list" class="logged-chips-list"></div>
+      <pre id="csv-preview-box" class="json-pre" style="max-height:130px;margin-top:8px;">No sensors currently logged. Click "+ Log CSV" on any radar card to begin recording.</pre>
+    </section>
+
+    <!-- Live API Auto-Discovery & Custom Import Drawer -->
+    <section id="api-sync-drawer" class="drawer-panel hidden">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+        <div>
+          <strong style="font-size:0.84rem;color:#f8fafc;">Iowa DOT ArcGIS Auto-Discovery &amp; Custom Payload Import</strong>
+          <span id="api-sync-status-text" class="mono" style="font-size:0.69rem;color:#7dd3fc;margin-left:8px;">Ready</span>
+        </div>
+        <button class="btn btn-sm" onclick="toggleDrawer('api-sync-drawer')">Close</button>
+      </div>
+      <div class="drawer-grid">
+        <div>
+          <label class="mono" style="font-size:0.68rem;color:#94a3b8;display:block;margin-bottom:4px;">Primary ArcGIS REST FeatureServer URL (Auto-Paginated)</label>
+          <input id="custom-api-url" class="search-input mono" style="max-width:100%;" value="https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Sensors_View/FeatureServer/0/query?where=1%3D1&outFields=*&f=json" />
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+            <button class="btn btn-primary btn-sm" onclick="pollLiveApiFeed(true)">Query &amp; Discover New Radars</button>
+            <button class="btn btn-sm" onclick="clearDiscoveredCache()">Reset Discovered Cache</button>
+          </div>
+        </div>
+        <div>
+          <label class="mono" style="font-size:0.68rem;color:#94a3b8;display:block;margin-bottom:4px;">Paste Raw ArcGIS / REACTOR JSON Array (Optional)</label>
+          <textarea id="paste-json-input" class="textarea-code" placeholder='[{"id":"NEW-I80-MP145","name":"I-80 @ MP 145.0","route":"I-80","lat":41.6512,"lon":-93.4120,"model":"SmartSensor HD"}]'></textarea>
+          <div style="margin-top:6px;">
+            <button class="btn btn-sm" onclick="importPastedJson()">Import Pasted JSON</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter Row 1: Iowa DOT Districts -->
+    <section class="filter-section">
+      <div class="filter-section-head">
+        <span>1. Iowa DOT Engineering Districts (Regions)</span>
+        <span id="district-summary-note">All 6 Districts Active</span>
+      </div>
+      <div id="district-cards-row" class="cards-row"></div>
+    </section>
+
+    <!-- Filter Row 2: Cities & Metro Areas -->
+    <section class="filter-section">
+      <div class="filter-section-head">
+        <span>2. Cities &amp; Metro Areas (Click SC or CB to Isolate Sioux City / Council Bluffs)</span>
+        <span id="metro-summary-note">Statewide Metros</span>
+      </div>
+      <div id="city-cards-row" class="cards-row"></div>
+    </section>
+
+    <!-- Filter Row 3: Radar Hardware Models -->
+    <section class="filter-section">
+      <div class="filter-section-head">
+        <span>3. Roadside Radar Hardware Model</span>
+        <span id="model-summary-note">All Hardware Types</span>
+      </div>
+      <div id="model-cards-row" class="cards-row"></div>
+    </section>
+
+    <!-- Filter Row 4: Interstate & US Highway Corridors -->
+    <section class="filter-section">
+      <div class="filter-section-head">
+        <span>4. Interstate &amp; US Highway Corridors</span>
+        <span id="corridor-summary-note">All Routes</span>
+      </div>
+      <div id="corridor-cards-row" class="cards-row"></div>
+    </section>
+
+    <!-- Search, Status Filters & Legend Toolbar -->
+    <section class="toolbar-bar">
+      <div class="search-wrap">
+        <input id="search-input" class="search-input" type="text" placeholder="Search ID, milepost, exit, city, county, or model..." oninput="handleSearchInput(this.value)" />
+      </div>
+
+      <div class="status-pills-group">
+        <button id="pill-status-ALL" class="status-pill-btn active" onclick="setStatusFilter('ALL')">All (<span id="cnt-all">0</span>)</button>
+        <button id="pill-status-ONLINE" class="status-pill-btn" onclick="setStatusFilter('ONLINE')">Online (<span id="cnt-online">0</span>)</button>
+        <button id="pill-status-DEGRADED" class="status-pill-btn" onclick="setStatusFilter('DEGRADED')">Degraded (<span id="cnt-degraded">0</span>)</button>
+        <button id="pill-status-OFFLINE" class="status-pill-btn" onclick="setStatusFilter('OFFLINE')">Offline (<span id="cnt-offline">0</span>)</button>
+        <button id="pill-status-NEW" class="status-pill-btn" onclick="setStatusFilter('NEW')">New API (<span id="cnt-new">0</span>)</button>
+      </div>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+        <span class="mono" style="font-size:0.65rem;color:#94a3b8;">
+          Speed: <span style="color:#10b981;">&ge;70</span> / <span style="color:#22c55e;">55-69</span> / <span style="color:#f59e0b;">40-54</span> / <span style="color:#ef4444;">&lt;40 mph</span> • <span style="color:#38bdf8;">Vol: veh/min</span>
+        </span>
+        <select id="page-size-select" class="select-input" onchange="changePageSize(this.value)">
+          <option value="24" selected>24 / page</option>
+          <option value="48">48 / page</option>
+          <option value="999">Show All</option>
+        </select>
+        <button class="btn btn-sm" onclick="resetAllFilters()">Reset Filters</button>
+      </div>
+    </section>
+
+    <!-- Interactive 256-Point Vector GIS Map -->
+    <section class="map-panel">
+      <div class="map-header">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+          <strong style="font-size:0.8rem;color:#f8fafc;">Iowa Statewide ITS Radar GIS Map</strong>
+          <span id="map-filter-readout" class="mono" style="font-size:0.68rem;color:#7dd3fc;">Showing all stations</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;">
+          <button class="btn btn-sm" onclick="zoomToMetroPreset('SC')">Zoom SC</button>
+          <button class="btn btn-sm" onclick="zoomToMetroPreset('CB')">Zoom CB</button>
+          <button class="btn btn-sm" onclick="zoomToMetroPreset('DM')">Zoom DM</button>
+          <button class="btn btn-sm" onclick="zoomToMetroPreset('CR')">Zoom CR</button>
+          <button class="btn btn-sm" onclick="zoomToMetroPreset('QC')">Zoom QC</button>
+          <button class="btn btn-sm" onclick="zoomMap(1.35)">+</button>
+          <button class="btn btn-sm" onclick="zoomMap(0.74)">−</button>
+          <button class="btn btn-sm" onclick="resetMapZoom()">Reset View</button>
+        </div>
+      </div>
+
+      <div id="map-viewport" class="map-viewport">
+        <svg id="iowa-gis-svg" viewBox="0 0 960 600" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="map-tooltip" class="map-tooltip hidden"></div>
+        <div class="map-overlay-legend">
+          <span><span class="dot dot-online"></span> Online</span>
+          <span><span class="dot dot-degraded"></span> Degraded</span>
+          <span><span class="dot dot-offline"></span> Offline</span>
+          <span><span class="dot dot-new"></span> New API</span>
+          <span style="color:#64748b;">Drag to pan • Scroll to zoom • Click pin to locate card</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Radar Telemetry Cards Grid -->
+    <section id="radar-cards-grid" class="cards-grid"></section>
+
+    <!-- Pagination Bar -->
+    <div class="pagination-bar">
+      <span id="pagination-info" style="color:#94a3b8;">Showing 0–0 of 0 radars</span>
+      <div style="display:flex;gap:6px;">
+        <button id="btn-prev-page" class="btn btn-sm" onclick="changePage(-1)">← Prev</button>
+        <button id="btn-next-page" class="btn btn-sm" onclick="changePage(1)">Next →</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Field Technician Diagnostics & JSON Modal -->
+  <div id="diag-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeDiagnosticsModal()">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid var(--border-subtle);padding-bottom:10px;">
+        <div>
+          <div id="diag-modal-id" class="mono" style="font-size:0.75rem;color:#38bdf8;font-weight:800;">STATION-ID</div>
+          <h3 id="diag-modal-title" style="font-size:1rem;color:#f8fafc;margin-top:2px;">Station Name</h3>
+        </div>
+        <button class="btn btn-sm" onclick="closeDiagnosticsModal()">Close</button>
+      </div>
+      <div id="diag-modal-body" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <div id="toast-box" class="toast-box hidden"></div>
+
+  <script>
+    // Storage keys, lookup tables, and app state
+    const STORAGE_KEYS = {
+      PAGE_LOADS: 'iowadot_its_page_loads_v2',
+      DISCOVERED: 'iowadot_its_discovered_sensors_v2',
+      CSV_LOGGED_IDS: 'iowadot_its_csv_logged_ids_v1',
+      CSV_ROWS: 'iowadot_its_csv_study_rows_v1'
+    };
+
+    const DISTRICTS = [
+      { id: 'D1', code: 'D1', name: 'District 1 • Central (Des Moines / Ames)' },
+      { id: 'D2', code: 'D2', name: 'District 2 • North Central (Mason City / Waterloo)' },
+      { id: 'D3', code: 'D3', name: 'District 3 • Northwest (Sioux City / Spencer)' },
+      { id: 'D4', code: 'D4', name: 'District 4 • Southwest (Council Bluffs / Atlantic)' },
+      { id: 'D5', code: 'D5', name: 'District 5 • Southeast (Ottumwa / Burlington)' },
+      { id: 'D6', code: 'D6', name: 'District 6 • East Central (Cedar Rapids / Quad Cities)' }
+    ];
+
+    const METROS = [
+      { id: 'SC', code: 'SC', name: 'Sioux City', lat: 42.495, lon: -96.405, zoom: 4.5 },
+      { id: 'CB', code: 'CB', name: 'Council Bluffs', lat: 41.245, lon: -95.865, zoom: 4.2 },
+      { id: 'DM', code: 'DM', name: 'Des Moines', lat: 41.600, lon: -93.640, zoom: 3.4 },
+      { id: 'CR', code: 'CR', name: 'Cedar Rapids', lat: 41.975, lon: -91.680, zoom: 4.0 },
+      { id: 'IC', code: 'IC', name: 'Iowa City', lat: 41.685, lon: -91.560, zoom: 4.2 },
+      { id: 'QC', code: 'QC', name: 'Quad Cities', lat: 41.555, lon: -90.535, zoom: 4.0 },
+      { id: 'WLO', code: 'WLO', name: 'Waterloo / CF', lat: 42.485, lon: -92.385, zoom: 4.2 },
+      { id: 'AMES', code: 'AMES', name: 'Ames', lat: 42.025, lon: -93.615, zoom: 4.5 },
+      { id: 'MC', code: 'MC', name: 'Mason City', lat: 43.145, lon: -93.365, zoom: 4.5 },
+      { id: 'RURAL', code: 'RURAL', name: 'Rural Corridors', lat: 42.000, lon: -93.400, zoom: 1.0 }
+    ];
+
+    const RADAR_MODELS = [
+      'SmartSensor HD',
+      'SmartSensor Matrix',
+      'SmartSensor V',
+      'Houston Radar DR600',
+      'EIS RTMS G4'
+    ];
+
+    const CORRIDOR_LIST = [
+      'I-80', 'I-29', 'I-35', 'I-235', 'I-380', 'I-74', 'I-480', 'I-680', 'I-280',
+      'US-20', 'US-34', 'US-61', 'US-75', 'US-218', 'US-71'
+    ];
+
+    const state = {
+      sensors: [],
+      selectedDistrict: 'ALL',
+      selectedMetro: 'ALL',
+      selectedModel: 'ALL',
+      selectedCorridor: 'ALL',
+      selectedStatus: 'ALL',
+      searchQuery: '',
+      currentPage: 1,
+      pageSize: 24,
+      highlightedSensorId: null,
+      pageLoadCount: 1,
+      autoPollTimer: null,
+      loggedSensorIds: new Set(),
+      csvStudyRows: [],
+      csvSeenKeys: new Set(),
+      mapTransform: { scale: 1, tx: 0, ty: 0 }
+    };
+
+    // Geographic projection and 420-point Iowa reference geometry
+    const GEO_BOUNDS = {
+      minLon: -96.72,
+      maxLon: -90.06,
+      minLat: 40.34,
+      maxLat: 43.58,
+      cosLat: Math.cos(42.0 * Math.PI / 180)
+    };
+
+    function lonLatToSvg(lon, lat) {
+      const spanX = (GEO_BOUNDS.maxLon - GEO_BOUNDS.minLon) * GEO_BOUNDS.cosLat;
+      const spanY = GEO_BOUNDS.maxLat - GEO_BOUNDS.minLat;
+      const nx = ((lon - GEO_BOUNDS.minLon) * GEO_BOUNDS.cosLat) / spanX;
+      const ny = (GEO_BOUNDS.maxLat - lat) / spanY;
+      return [
+        Number((42 + nx * 876).toFixed(2)),
+        Number((22 + ny * 554).toFixed(2))
+      ];
+    }
+
+    // 280-point state border along the MN/MO lines and Mississippi/Missouri/Big Sioux rivers
+    const IOWA_BORDER_LONLAT = [
+      // North border with Minnesota (43.500 N, 66 points)
+      [-96.453, 43.500], [-96.370, 43.500], [-96.290, 43.500], [-96.210, 43.500], [-96.130, 43.500],
+      [-96.050, 43.500], [-95.970, 43.500], [-95.890, 43.500], [-95.810, 43.500], [-95.730, 43.500],
+      [-95.650, 43.500], [-95.570, 43.500], [-95.490, 43.500], [-95.410, 43.500], [-95.330, 43.500],
+      [-95.250, 43.500], [-95.170, 43.500], [-95.090, 43.500], [-95.010, 43.500], [-94.930, 43.500],
+      [-94.850, 43.500], [-94.770, 43.500], [-94.690, 43.500], [-94.610, 43.500], [-94.530, 43.500],
+      [-94.450, 43.500], [-94.370, 43.500], [-94.290, 43.500], [-94.210, 43.500], [-94.130, 43.500],
+      [-94.050, 43.500], [-93.970, 43.500], [-93.890, 43.500], [-93.810, 43.500], [-93.730, 43.500],
+      [-93.650, 43.500], [-93.570, 43.500], [-93.490, 43.500], [-93.410, 43.500], [-93.330, 43.500],
+      [-93.250, 43.500], [-93.170, 43.500], [-93.090, 43.500], [-93.010, 43.500], [-92.930, 43.500],
+      [-92.850, 43.500], [-92.770, 43.500], [-92.690, 43.500], [-92.610, 43.500], [-92.530, 43.500],
+      [-92.450, 43.500], [-92.370, 43.500], [-92.290, 43.500], [-92.210, 43.500], [-92.130, 43.500],
+      [-92.050, 43.500], [-91.970, 43.500], [-91.890, 43.500], [-91.810, 43.500], [-91.730, 43.500],
+      [-91.650, 43.500], [-91.570, 43.500], [-91.490, 43.500], [-91.410, 43.500], [-91.330, 43.500],
+      [-91.218, 43.500],
+
+      // East border along the Mississippi River (New Albin to Keokuk, 98 points)
+      [-91.224, 43.470], [-91.216, 43.440], [-91.208, 43.410], [-91.225, 43.380], [-91.202, 43.350],
+      [-91.178, 43.320], [-91.186, 43.290], [-91.168, 43.260], [-91.148, 43.230], [-91.132, 43.200],
+      [-91.145, 43.170], [-91.158, 43.140], [-91.172, 43.110], [-91.165, 43.080], [-91.152, 43.050],
+      [-91.138, 43.020], [-91.116, 42.990], [-91.102, 42.960], [-91.108, 42.930], [-91.118, 42.900],
+      [-91.112, 42.870], [-91.096, 42.840], [-91.072, 42.810], [-91.045, 42.780], [-91.005, 42.755],
+      [-90.955, 42.735], [-90.905, 42.720], [-90.855, 42.705], [-90.805, 42.690], [-90.755, 42.675],
+      [-90.712, 42.652], [-90.678, 42.625], [-90.652, 42.595], [-90.642, 42.565], [-90.638, 42.535],
+      [-90.632, 42.505], [-90.618, 42.475], [-90.592, 42.448], [-90.555, 42.425], [-90.512, 42.405],
+      [-90.465, 42.385], [-90.422, 42.362], [-90.398, 42.332], [-90.395, 42.302], [-90.408, 42.272],
+      [-90.418, 42.242], [-90.405, 42.212], [-90.378, 42.185], [-90.325, 42.162], [-90.272, 42.142],
+      [-90.228, 42.118], [-90.192, 42.092], [-90.168, 42.062], [-90.155, 42.032], [-90.148, 42.002],
+      [-90.146, 41.972], [-90.154, 41.942], [-90.166, 41.912], [-90.178, 41.882], [-90.186, 41.852],
+      [-90.195, 41.822], [-90.222, 41.795], [-90.265, 41.772], [-90.308, 41.748], [-90.338, 41.720],
+      [-90.348, 41.688], [-90.344, 41.655], [-90.340, 41.622], [-90.352, 41.590], [-90.388, 41.562],
+      [-90.442, 41.542], [-90.505, 41.528], [-90.568, 41.520], [-90.632, 41.512], [-90.695, 41.502],
+      [-90.758, 41.488], [-90.822, 41.472], [-90.888, 41.458], [-90.952, 41.445], [-91.005, 41.428],
+      [-91.042, 41.402], [-91.055, 41.368], [-91.052, 41.332], [-91.038, 41.295], [-91.012, 41.258],
+      [-90.982, 41.222], [-90.958, 41.185], [-90.946, 41.148], [-90.952, 41.110], [-90.960, 41.072],
+      [-90.966, 41.034], [-90.962, 40.995], [-90.954, 40.956], [-90.962, 40.918], [-90.988, 40.882],
+      [-91.025, 40.848], [-91.062, 40.814], [-91.095, 40.780], [-91.125, 40.746], [-91.152, 40.712],
+      [-91.185, 40.680], [-91.232, 40.654], [-91.288, 40.638], [-91.342, 40.624], [-91.378, 40.596],
+      [-91.388, 40.562], [-91.382, 40.526], [-91.376, 40.490], [-91.388, 40.454], [-91.408, 40.418],
+      [-91.425, 40.382],
+
+      // Des Moines River notch & South border with Missouri (40.585 N, 52 points)
+      [-91.465, 40.382], [-91.505, 40.398], [-91.545, 40.418], [-91.585, 40.438], [-91.625, 40.458],
+      [-91.665, 40.482], [-91.705, 40.508], [-91.745, 40.535], [-91.785, 40.562], [-91.815, 40.585],
+      [-91.910, 40.585], [-92.010, 40.585], [-92.110, 40.585], [-92.210, 40.585], [-92.310, 40.585],
+      [-92.410, 40.585], [-92.510, 40.585], [-92.610, 40.585], [-92.710, 40.585], [-92.810, 40.585],
+      [-92.910, 40.585], [-93.010, 40.585], [-93.110, 40.585], [-93.210, 40.585], [-93.310, 40.585],
+      [-93.410, 40.585], [-93.510, 40.585], [-93.610, 40.585], [-93.710, 40.585], [-93.810, 40.585],
+      [-93.910, 40.585], [-94.010, 40.585], [-94.110, 40.585], [-94.210, 40.585], [-94.310, 40.585],
+      [-94.410, 40.585], [-94.510, 40.585], [-94.610, 40.585], [-94.710, 40.585], [-94.810, 40.585],
+      [-94.910, 40.585], [-95.010, 40.585], [-95.110, 40.585], [-95.210, 40.585], [-95.310, 40.585],
+      [-95.410, 40.585], [-95.510, 40.585], [-95.610, 40.585], [-95.710, 40.585], [-95.765, 40.585],
+
+      // West border along the Missouri & Big Sioux Rivers (Hamburg to Gitchie Manitou, 64 points)
+      [-95.775, 40.630], [-95.788, 40.675], [-95.805, 40.720], [-95.828, 40.765], [-95.848, 40.810],
+      [-95.858, 40.855], [-95.848, 40.900], [-95.846, 40.945], [-95.868, 40.990], [-95.885, 41.035],
+      [-95.888, 41.080], [-95.876, 41.125], [-95.878, 41.170], [-95.898, 41.215], [-95.915, 41.260],
+      [-95.912, 41.305], [-95.918, 41.350], [-95.932, 41.395], [-95.955, 41.440], [-95.988, 41.485],
+      [-96.032, 41.530], [-96.075, 41.575], [-96.112, 41.620], [-96.138, 41.665], [-96.146, 41.710],
+      [-96.128, 41.755], [-96.105, 41.800], [-96.095, 41.845], [-96.105, 41.890], [-96.128, 41.935],
+      [-96.158, 41.980], [-96.192, 42.025], [-96.228, 42.070], [-96.265, 42.115], [-96.305, 42.160],
+      [-96.342, 42.205], [-96.362, 42.250], [-96.368, 42.295], [-96.375, 42.340], [-96.388, 42.385],
+      [-96.408, 42.430], [-96.442, 42.470], [-96.482, 42.502], [-96.505, 42.545], [-96.528, 42.590],
+      [-96.552, 42.635], [-96.555, 42.680], [-96.535, 42.725], [-96.505, 42.770], [-96.485, 42.815],
+      [-96.482, 42.860], [-96.492, 42.905], [-96.518, 42.950], [-96.542, 42.995], [-96.552, 43.040],
+      [-96.532, 43.085], [-96.498, 43.130], [-96.472, 43.175], [-96.468, 43.220], [-96.488, 43.265],
+      [-96.522, 43.310], [-96.565, 43.355], [-96.588, 43.400], [-96.572, 43.445], [-96.525, 43.480],
+      [-96.453, 43.500]
+    ];
+
+    // 140-point interior highway and river vectors (280 border + 140 interior = 420 points total)
+    const IOWA_CORRIDOR_REF_PATHS = [
+      {
+        id: 'I-80', color: '#475569', width: 2.3,
+        pts: [
+          [-95.92, 41.24], [-95.77, 41.28], [-95.62, 41.35], [-95.47, 41.44], [-95.32, 41.47],
+          [-95.16, 41.45], [-95.01, 41.45], [-94.84, 41.47], [-94.68, 41.49], [-94.50, 41.50],
+          [-94.31, 41.51], [-94.13, 41.54], [-93.96, 41.56], [-93.78, 41.59], [-93.62, 41.65],
+          [-93.46, 41.66], [-93.31, 41.68], [-93.12, 41.68], [-92.95, 41.68], [-92.75, 41.69],
+          [-92.55, 41.69], [-92.30, 41.69], [-92.05, 41.69], [-91.80, 41.69], [-91.55, 41.68],
+          [-91.32, 41.66], [-91.12, 41.64], [-90.92, 41.62], [-90.75, 41.61], [-90.55, 41.59], [-90.35, 41.58]
+        ]
+      },
+      {
+        id: 'I-35', color: '#475569', width: 2.2,
+        pts: [
+          [-93.78, 40.58], [-93.78, 40.72], [-93.77, 40.88], [-93.77, 41.04], [-93.76, 41.20],
+          [-93.75, 41.36], [-93.75, 41.52], [-93.74, 41.64], [-93.64, 41.66], [-93.58, 41.74],
+          [-93.57, 41.90], [-93.56, 42.06], [-93.55, 42.22], [-93.54, 42.38], [-93.52, 42.54],
+          [-93.49, 42.70], [-93.46, 42.86], [-93.41, 43.02], [-93.37, 43.18], [-93.35, 43.34], [-93.33, 43.50]
+        ]
+      },
+      {
+        id: 'I-29', color: '#475569', width: 2.2,
+        pts: [
+          [-95.67, 40.58], [-95.71, 40.72], [-95.76, 40.88], [-95.81, 41.04], [-95.85, 41.18],
+          [-95.89, 41.28], [-95.91, 41.42], [-95.96, 41.58], [-96.04, 41.74], [-96.08, 41.90],
+          [-96.12, 42.06], [-96.20, 42.20], [-96.30, 42.34], [-96.37, 42.44], [-96.41, 42.49], [-96.48, 42.50]
+        ]
+      },
+      {
+        id: 'I-380', color: '#475569', width: 1.9,
+        pts: [
+          [-91.66, 41.69], [-91.68, 41.78], [-91.69, 41.88], [-91.68, 41.98], [-91.71, 42.08],
+          [-91.78, 42.18], [-91.90, 42.28], [-92.04, 42.36], [-92.20, 42.43], [-92.36, 42.49]
+        ]
+      },
+      {
+        id: 'US-20', color: '#334155', width: 1.5,
+        pts: [
+          [-96.38, 42.46], [-95.95, 42.46], [-95.48, 42.46], [-94.95, 42.47], [-94.42, 42.48],
+          [-93.88, 42.49], [-93.34, 42.50], [-92.82, 42.51], [-92.36, 42.49], [-91.85, 42.48],
+          [-91.28, 42.48], [-90.66, 42.49]
+        ]
+      },
+      {
+        id: 'US-34', color: '#334155', width: 1.4,
+        pts: [
+          [-95.84, 41.02], [-95.32, 41.01], [-94.78, 41.02], [-94.25, 41.03], [-93.76, 41.04],
+          [-93.25, 41.03], [-92.75, 41.02], [-92.38, 41.01], [-91.92, 40.98], [-91.45, 40.95], [-90.96, 40.82]
+        ]
+      },
+      {
+        id: 'US-218', color: '#334155', width: 1.4,
+        pts: [
+          [-91.42, 40.42], [-91.52, 40.68], [-91.56, 40.96], [-91.56, 41.28], [-91.62, 41.66],
+          [-92.36, 42.50], [-92.48, 42.76], [-92.66, 43.04], [-92.82, 43.28], [-92.95, 43.50]
+        ]
+      },
+      {
+        id: 'US-75', color: '#334155', width: 1.3,
+        pts: [
+          [-96.39, 42.50], [-96.26, 42.72], [-96.18, 42.96], [-96.17, 43.22], [-96.17, 43.50]
+        ]
+      },
+      {
+        id: 'US-61', color: '#334155', width: 1.3,
+        pts: [
+          [-91.32, 40.63], [-91.11, 40.82], [-91.05, 41.16], [-91.04, 41.42], [-90.58, 41.53],
+          [-90.42, 41.86], [-90.66, 42.48]
+        ]
+      },
+      {
+        id: 'DSM-RIVER', color: '#1d4ed8', width: 1.2, dash: '4,3',
+        pts: [
+          [-94.45, 43.42], [-94.26, 43.10], [-94.21, 42.78], [-94.18, 42.48], [-93.98, 42.18],
+          [-93.82, 41.88], [-93.62, 41.58], [-93.25, 41.42], [-92.88, 41.26], [-92.42, 41.02],
+          [-91.95, 40.76], [-91.42, 40.39]
+        ]
+      },
+      {
+        id: 'CEDAR-RIVER', color: '#1d4ed8', width: 1.1, dash: '4,3',
+        pts: [
+          [-92.95, 43.48], [-92.78, 43.22], [-92.62, 42.96], [-92.42, 42.68], [-92.18, 42.38],
+          [-91.85, 42.12], [-91.55, 41.84], [-91.28, 41.56], [-91.05, 41.38]
+        ]
+      }
+    ];
+
+    const DISTRICT_POLYGONS_LONLAT = [
+      {
+        id: 'D1', fill: 'rgba(56, 189, 248, 0.06)',
+        pts: [[-94.45, 42.55], [-92.65, 42.55], [-92.65, 41.15], [-94.45, 41.15]]
+      },
+      {
+        id: 'D2', fill: 'rgba(16, 185, 129, 0.06)',
+        pts: [[-94.45, 43.52], [-91.85, 43.52], [-91.85, 42.35], [-94.45, 42.35]]
+      },
+      {
+        id: 'D3', fill: 'rgba(168, 85, 247, 0.06)',
+        pts: [[-96.70, 43.52], [-94.45, 43.52], [-94.45, 41.95], [-96.70, 41.95]]
+      },
+      {
+        id: 'D4', fill: 'rgba(245, 158, 11, 0.06)',
+        pts: [[-96.25, 41.95], [-94.45, 41.95], [-94.45, 40.55], [-96.25, 40.55]]
+      },
+      {
+        id: 'D5', fill: 'rgba(244, 63, 94, 0.06)',
+        pts: [[-94.45, 41.35], [-90.90, 41.35], [-90.90, 40.35], [-94.45, 40.35]]
+      },
+      {
+        id: 'D6', fill: 'rgba(34, 197, 94, 0.06)',
+        pts: [[-92.65, 42.65], [-90.10, 42.65], [-90.10, 41.35], [-92.65, 41.35]]
+      }
+    ];
+
+    // LocalStorage persistence for discovered API sensors (clears NEW badge after 2 refreshes) and CSV logs
+    function incrementAndGetPageLoadCount() {
+      try {
+        const prev = parseInt(localStorage.getItem(STORAGE_KEYS.PAGE_LOADS) || '0', 10);
+        const next = isNaN(prev) ? 1 : prev + 1;
+        localStorage.setItem(STORAGE_KEYS.PAGE_LOADS, String(next));
+        return next;
+      } catch (e) {
+        return 1;
+      }
+    }
+
+    function loadPersistedDiscoveredSensors(currentLoadCount) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.DISCOVERED);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        let changed = false;
+        const cleaned = parsed.map(item => {
+          const discoveredLoad = typeof item.discoveredAtLoad === 'number' ? item.discoveredAtLoad : currentLoadCount;
+          const stillNew = (currentLoadCount - discoveredLoad) <= 2;
+          if (item.isNewFromApi !== stillNew) changed = true;
+          return { ...item, discoveredAtLoad: discoveredLoad, isNewFromApi: stillNew };
+        });
+        if (changed) {
+          localStorage.setItem(STORAGE_KEYS.DISCOVERED, JSON.stringify(cleaned));
+        }
+        return cleaned;
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function savePersistedDiscoveredSensors(discoveredArray) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.DISCOVERED, JSON.stringify(discoveredArray));
+      } catch (e) {}
+    }
+
+    function loadCsvLoggerState() {
+      try {
+        const ids = JSON.parse(localStorage.getItem(STORAGE_KEYS.CSV_LOGGED_IDS) || '[]');
+        if (Array.isArray(ids)) state.loggedSensorIds = new Set(ids);
+        const rows = JSON.parse(localStorage.getItem(STORAGE_KEYS.CSV_ROWS) || '[]');
+        if (Array.isArray(rows)) {
+          state.csvStudyRows = rows;
+          rows.forEach(r => state.csvSeenKeys.add(`${r.station_id}|${r.interval_time_cst}|${r.lane_name}`));
+        }
+      } catch (e) {}
+    }
+
+    function saveCsvLoggerState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.CSV_LOGGED_IDS, JSON.stringify(Array.from(state.loggedSensorIds)));
+        const trimmed = state.csvStudyRows.slice(-8000);
+        state.csvStudyRows = trimmed;
+        localStorage.setItem(STORAGE_KEYS.CSV_ROWS, JSON.stringify(trimmed));
+      } catch (e) {}
+    }
+
+    // 134-station baseline inventory and rolling 5-interval lane telemetry generator
+    function formatCstTime(offsetMinutes = 0) {
+      const d = new Date(Date.now() - offsetMinutes * 60000);
+      return d.toLocaleTimeString('en-US', {
+        timeZone: 'America/Chicago',
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function formatCstDate() {
+      return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+    }
+
+    function generateLaneHistory(seedNum, laneNames, status, baseSpeed) {
+      const times = [4, 3, 2, 1, 0].map(m => formatCstTime(m));
+      return laneNames.map((laneName, lIdx) => {
+        const intervals = times.map((t, iIdx) => {
+          if (status === 'OFFLINE') {
+            return { time: t, speed: null, count: null };
+          }
+          if (status === 'DEGRADED' && iIdx >= 3) {
+            return { time: t, speed: null, count: null };
+          }
+          const wave = Math.sin(seedNum * 1.7 + lIdx * 2.3 + iIdx * 1.1);
+          const laneOffset = lIdx === 0 ? 4 : (lIdx === laneNames.length - 1 ? -3 : 0);
+          const speed = Math.max(24, Math.min(82, Math.round(baseSpeed + laneOffset + wave * 3.5)));
+          const count = Math.max(2, Math.round((lIdx === 0 ? 14 : 18) + Math.cos(seedNum + iIdx + lIdx) * 6));
+          return { time: t, speed, count };
+        });
+        return { lane: laneName, intervals };
+      });
+    }
+
+    function buildBaselineInventory() {
+      const RAW_STATIONS = [
+        // District 1 - Central (36 stations)
+        ['D1-I235-MP001', 'I-235 @ 50th St (West Des Moines)', 'D1', 'DM', 'I-235', 1.2, 'Polk', 41.5882, -93.7715, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 64],
+        ['D1-I235-MP002', 'I-235 @ 35th St (WDM)', 'D1', 'DM', 'I-235', 2.4, 'Polk', 41.5885, -93.7495, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 63],
+        ['D1-I235-MP003', 'I-235 @ 22nd St (WDM)', 'D1', 'DM', 'I-235', 3.5, 'Polk', 41.5887, -93.7310, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 62],
+        ['D1-I235-MP004', 'I-235 @ 8th St / 73rd St', 'D1', 'DM', 'I-235', 4.6, 'Polk', 41.5890, -93.7130, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 61],
+        ['D1-I235-MP005', 'I-235 @ 63rd St / IA-28', 'D1', 'DM', 'I-235', 5.3, 'Polk', 41.5893, -93.7025, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 61],
+        ['D1-I235-MP006', 'I-235 @ 42nd St (Des Moines)', 'D1', 'DM', 'I-235', 6.4, 'Polk', 41.5912, -93.6755, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 60],
+        ['D1-I235-MP007', 'I-235 @ 31st St (Des Moines)', 'D1', 'DM', 'I-235', 7.1, 'Polk', 41.5924, -93.6588, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 59],
+        ['D1-I235-MP008', 'I-235 @ MLK Jr Pkwy / Cottage Grove', 'D1', 'DM', 'I-235', 7.9, 'Polk', 41.5935, -93.6425, 'SmartSensor HD', 'DEGRADED', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 56],
+        ['D1-I235-MP009', 'I-235 @ Keo Way / Downtown DM', 'D1', 'DM', 'I-235', 8.5, 'Polk', 41.5948, -93.6285, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'EB L4', 'WB L1', 'WB L2', 'WB L3'], 58],
+        ['D1-I235-MP010', 'I-235 @ Des Moines River Bridge', 'D1', 'DM', 'I-235', 9.1, 'Polk', 41.5955, -93.6140, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 60],
+        ['D1-I235-MP011', 'I-235 @ E 6th St / Penn Ave', 'D1', 'DM', 'I-235', 9.7, 'Polk', 41.5968, -93.6035, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 61],
+        ['D1-I235-MP012', 'I-235 @ E 14th St / US-69', 'D1', 'DM', 'I-235', 10.4, 'Polk', 41.6015, -93.5965, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 61],
+        ['D1-I235-MP013', 'I-235 @ University Ave', 'D1', 'DM', 'I-235', 11.2, 'Polk', 41.6095, -93.5945, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 62],
+        ['D1-I235-MP014', 'I-235 @ Guthrie Ave', 'D1', 'DM', 'I-235', 12.1, 'Polk', 41.6215, -93.5930, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 63],
+        ['D1-I235-MP015', 'I-235 @ Euclid Ave / US-6', 'D1', 'DM', 'I-235', 13.0, 'Polk', 41.6285, -93.5912, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 64],
+        ['D1-I80-MP117', 'I-80 @ Booneville / Van Meter', 'D1', 'RURAL', 'I-80', 117.4, 'Dallas', 41.5642, -93.9415, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D1-I80-MP121', 'I-80 @ Jordan Creek Pkwy', 'D1', 'DM', 'I-80', 121.0, 'Dallas', 41.5765, -93.8120, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 68],
+        ['D1-I80-MP123', 'I-80/I-35 @ West Mixmaster', 'D1', 'DM', 'I-80', 123.2, 'Polk', 41.5912, -93.7765, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 65],
+        ['D1-I80-MP126', 'I-80/I-35 @ Douglas Ave (Urbandale)', 'D1', 'DM', 'I-80', 126.1, 'Polk', 41.6295, -93.7580, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 66],
+        ['D1-I80-MP128', 'I-80/I-35 @ 86th St (Urbandale)', 'D1', 'DM', 'I-80', 128.4, 'Polk', 41.6545, -93.7365, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 66],
+        ['D1-I80-MP131', 'I-80/I-35 @ Merle Hay Rd', 'D1', 'DM', 'I-80', 131.2, 'Polk', 41.6562, -93.6975, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 67],
+        ['D1-I80-MP135', 'I-80/I-35 @ IA-415 / 2nd Ave', 'D1', 'DM', 'I-80', 135.0, 'Polk', 41.6568, -93.6215, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 67],
+        ['D1-I80-MP137', 'I-80/I-35 @ NE Mixmaster', 'D1', 'DM', 'I-80', 137.4, 'Polk', 41.6535, -93.5750, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 66],
+        ['D1-I80-MP142', 'I-80 @ US-65 / Hubbell Ave (Altoona)', 'D1', 'DM', 'I-80', 142.1, 'Polk', 41.6522, -93.4855, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 69],
+        ['D1-I80-MP149', 'I-80 @ Mitchellville / Bondurant', 'D1', 'RURAL', 'I-80', 149.3, 'Polk', 41.6712, -93.3560, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D1-I80-MP155', 'I-80 @ Colfax (IA-117)', 'D1', 'RURAL', 'I-80', 155.2, 'Jasper', 41.6852, -93.2435, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 72],
+        ['D1-I80-MP164', 'I-80 @ Newton West (IA-14)', 'D1', 'RURAL', 'I-80', 164.4, 'Jasper', 41.6815, -93.0685, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D1-I80-MP173', 'I-80 @ Kellogg', 'D1', 'RURAL', 'I-80', 173.1, 'Jasper', 41.6822, -92.9050, 'EIS RTMS G4', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 72],
+        ['D1-I80-MP182', 'I-80 @ Grinnell (IA-146)', 'D1', 'RURAL', 'I-80', 182.3, 'Poweshiek', 41.6895, -92.7255, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D1-I35-MP068', 'I-35 @ Cumming / Norwalk', 'D1', 'DM', 'I-35', 68.2, 'Warren', 41.4812, -93.7625, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 70],
+        ['D1-I35-MP056', 'I-35 @ Martensdale (IA-92)', 'D1', 'RURAL', 'I-35', 56.4, 'Warren', 41.3685, -93.7580, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 71],
+        ['D1-I35-MP033', 'I-35 @ Osceola (US-34)', 'D1', 'RURAL', 'I-35', 33.2, 'Clarke', 41.0345, -93.7885, 'SmartSensor V', 'OFFLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 70],
+        ['D1-I35-MP090', 'I-35 @ Oralabor Rd (Ankeny)', 'D1', 'DM', 'I-35', 90.3, 'Polk', 41.7035, -93.5765, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 68],
+        ['D1-I35-MP092', 'I-35 @ First St (Ankeny)', 'D1', 'DM', 'I-35', 92.4, 'Polk', 41.7315, -93.5760, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 69],
+        ['D1-I35-MP111', 'I-35 @ US-30 Interchange (Ames)', 'D1', 'AMES', 'I-35', 111.5, 'Story', 42.0085, -93.5750, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 68],
+        ['D1-I35-MP113', 'I-35 @ 13th St (Ames)', 'D1', 'AMES', 'I-35', 113.4, 'Story', 42.0345, -93.5752, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 69],
+
+        // District 2 - North Central (16 stations)
+        ['D2-I35-MP144', 'I-35 @ US-20 Jct (Williams)', 'D2', 'RURAL', 'I-35', 144.2, 'Hamilton', 42.4785, -93.5515, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 72],
+        ['D2-I35-MP165', 'I-35 @ Dows / Rowan', 'D2', 'RURAL', 'I-35', 165.4, 'Wright', 42.7685, -93.4950, 'SmartSensor V', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 71],
+        ['D2-I35-MP182', 'I-35 @ Thornton', 'D2', 'RURAL', 'I-35', 182.1, 'Cerro Gordo', 42.9895, -93.4125, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 71],
+        ['D2-I35-MP190', 'I-35 @ US-18 East (Clear Lake)', 'D2', 'MC', 'I-35', 190.3, 'Cerro Gordo', 43.1125, -93.3685, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 69],
+        ['D2-I35-MP194', 'I-35 @ IA-122 / 4th St SW (Mason City)', 'D2', 'MC', 'I-35', 194.2, 'Cerro Gordo', 43.1485, -93.3645, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 68],
+        ['D2-I35-MP197', 'I-35 @ US-18 West (Clear Lake North)', 'D2', 'MC', 'I-35', 197.4, 'Cerro Gordo', 43.1845, -93.3620, 'SmartSensor HD', 'DEGRADED', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 66],
+        ['D2-I35-MP214', 'I-35 @ Northwood / MN Border', 'D2', 'RURAL', 'I-35', 214.5, 'Worth', 43.4425, -93.3410, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 71],
+        ['D2-US20-MP140', 'US-20 @ Webster City (IA-17)', 'D2', 'RURAL', 'US-20', 140.2, 'Hamilton', 42.4565, -93.8125, 'Houston Radar DR600', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D2-US20-MP168', 'US-20 @ Iowa Falls (US-65)', 'D2', 'RURAL', 'US-20', 168.4, 'Hardin', 42.5015, -93.2645, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D2-US20-MP220', 'US-20 @ Hudson Rd (Cedar Falls)', 'D2', 'WLO', 'US-20', 220.3, 'Black Hawk', 42.4812, -92.4565, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 65],
+        ['D2-US20-MP224', 'US-20 @ IA-58 / Greenhill Rd (Cedar Falls)', 'D2', 'WLO', 'US-20', 224.1, 'Black Hawk', 42.4845, -92.4125, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 65],
+        ['D2-US20-MP227', 'US-20 @ Ansborough Ave (Waterloo)', 'D2', 'WLO', 'US-20', 227.5, 'Black Hawk', 42.4765, -92.3745, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 64],
+        ['D2-US20-MP230', 'US-20 @ US-63 / Sergeant Rd (Waterloo)', 'D2', 'WLO', 'US-20', 230.2, 'Black Hawk', 42.4695, -92.3415, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 64],
+        ['D2-US20-MP232', 'US-20 @ I-380 / US-218 Split (Waterloo)', 'D2', 'WLO', 'US-20', 232.4, 'Black Hawk', 42.4645, -92.3025, 'SmartSensor Matrix', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 63],
+        ['D2-US218-MP185', 'US-218 @ Cedar Falls North (Lone Tree Rd)', 'D2', 'WLO', 'US-218', 185.3, 'Black Hawk', 42.5485, -92.4510, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 65],
+        ['D2-US218-MP212', 'US-218 @ Charles City Bypass', 'D2', 'RURAL', 'US-218', 212.6, 'Floyd', 43.0585, -92.6945, 'Houston Radar DR600', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 66],
+
+        // District 3 - Northwest (22 stations, including 16 Sioux City sites)
+        ['D3-I29-MP112', 'I-29 @ Onawa (IA-175)', 'D3', 'RURAL', 'I-29', 112.4, 'Monona', 42.0285, -96.1125, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 71],
+        ['D3-I29-MP134', 'I-29 @ Salix (Exit 134)', 'D3', 'RURAL', 'I-29', 134.2, 'Woodbury', 42.3085, -96.2945, 'SmartSensor V', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 71],
+        ['D3-I29-MP141', 'I-29 @ Sergeant Bluff (Exit 141)', 'D3', 'SC', 'I-29', 141.1, 'Woodbury', 42.3985, -96.3645, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 69],
+        ['D3-I29-MP143', 'I-29 @ Singing Hills Blvd (Sioux City)', 'D3', 'SC', 'I-29', 143.2, 'Woodbury', 42.4265, -96.3745, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 67],
+        ['D3-I29-MP144', 'I-29 @ US-20 / US-75 Interchange (SC)', 'D3', 'SC', 'I-29', 144.5, 'Woodbury', 42.4465, -96.3785, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 65],
+        ['D3-I29-MP146', 'I-29 @ Chamber St / Stockyards (SC)', 'D3', 'SC', 'I-29', 146.1, 'Woodbury', 42.4685, -96.3865, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 64],
+        ['D3-I29-MP147', 'I-29 @ Gordon Dr / US-20 Bus (SC)', 'D3', 'SC', 'I-29', 147.3, 'Woodbury', 42.4875, -96.3965, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 62],
+        ['D3-I29-MP148', 'I-29 @ Floyd Blvd / Downtown SC', 'D3', 'SC', 'I-29', 148.0, 'Woodbury', 42.4920, -96.4045, 'SmartSensor HD', 'DEGRADED', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 58],
+        ['D3-I29-MP149', 'I-29 @ Hamilton Blvd / Wesley Pkwy (SC)', 'D3', 'SC', 'I-29', 149.1, 'Woodbury', 42.4945, -96.4185, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 61],
+        ['D3-I29-MP150', 'I-29 @ Perry Creek / W 7th St (SC)', 'D3', 'SC', 'I-29', 150.2, 'Woodbury', 42.4955, -96.4345, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 63],
+        ['D3-I29-MP151', 'I-29 @ Riverside Blvd / IA-12 (SC)', 'D3', 'SC', 'I-29', 151.1, 'Woodbury', 42.4935, -96.4585, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 64],
+        ['D3-I29-MP152', 'I-29 @ Big Sioux River Bridge (IA/SD Line)', 'D3', 'SC', 'I-29', 151.9, 'Woodbury', 42.4910, -96.4810, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 65],
+        ['D3-US20-MP002', 'US-20 @ Lakeport St (Sioux City)', 'D3', 'SC', 'US-20', 2.4, 'Woodbury', 42.4485, -96.3510, 'SmartSensor Matrix', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 63],
+        ['D3-US20-MP004', 'US-20 @ Morningside Ave (Sioux City)', 'D3', 'SC', 'US-20', 4.1, 'Woodbury', 42.4495, -96.3285, 'SmartSensor Matrix', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 64],
+        ['D3-US20-MP006', 'US-20 @ Lawton / Moville West (SC)', 'D3', 'SC', 'US-20', 6.5, 'Woodbury', 42.4510, -96.2865, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D3-US75-MP092', 'US-75 @ Gordon Dr Viaduct (Sioux City)', 'D3', 'SC', 'US-75', 92.3, 'Woodbury', 42.4865, -96.3825, 'SmartSensor Matrix', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 55],
+        ['D3-US75-MP095', 'US-75 @ 28th St / Business 75 (SC)', 'D3', 'SC', 'US-75', 95.1, 'Woodbury', 42.5185, -96.3785, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 62],
+        ['D3-US75-MP098', 'US-75 @ Outer Dr / Leeds (Sioux City)', 'D3', 'SC', 'US-75', 98.2, 'Woodbury', 42.5485, -96.3695, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 65],
+        ['D3-US75-MP118', 'US-75 @ Le Mars South (IA-3)', 'D3', 'RURAL', 'US-75', 118.4, 'Plymouth', 42.7745, -96.1785, 'Houston Radar DR600', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 65],
+        ['D3-US75-MP142', 'US-75 @ Sioux Center North', 'D3', 'RURAL', 'US-75', 142.3, 'Sioux', 43.0945, -96.1765, 'Houston Radar DR600', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 64],
+        ['D3-US20-MP058', 'US-20 @ Early RWIS / US-71 Jct', 'D3', 'RURAL', 'US-20', 58.2, 'Sac', 42.4615, -95.1545, 'EIS RTMS G4', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D3-US71-MP212', 'US-71 @ Spencer South (US-18)', 'D3', 'RURAL', 'US-71', 212.5, 'Clay', 43.1245, -95.1485, 'SmartSensor V', 'OFFLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 63],
+
+        // District 4 - Southwest (24 stations, including 16 Council Bluffs sites)
+        ['D4-I80-MP000', 'I-80 @ Missouri River Bridge (IA/NE Line)', 'D4', 'CB', 'I-80', 0.2, 'Pottawattamie', 41.2395, -95.9185, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 64],
+        ['D4-I80-MP001', 'I-80 @ West I-29 Split / S Expressway (CB)', 'D4', 'CB', 'I-80', 1.4, 'Pottawattamie', 41.2325, -95.8945, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 63],
+        ['D4-I80-MP002', 'I-80 @ S 24th St Dual Divided (CB)', 'D4', 'CB', 'I-80', 2.3, 'Pottawattamie', 41.2295, -95.8785, 'SmartSensor HD', 'ONLINE', ['EB EXP1', 'EB LOC1', 'WB EXP1', 'WB LOC1'], 64],
+        ['D4-I80-MP003', 'I-80 @ IA-192 / S Expressway (CB)', 'D4', 'CB', 'I-80', 3.1, 'Pottawattamie', 41.2285, -95.8545, 'SmartSensor HD', 'ONLINE', ['EB EXP1', 'EB LOC1', 'WB EXP1', 'WB LOC1'], 65],
+        ['D4-I80-MP004', 'I-80 @ East I-29 Split (Council Bluffs)', 'D4', 'CB', 'I-80', 4.2, 'Pottawattamie', 41.2315, -95.8345, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 65],
+        ['D4-I80-MP005', 'I-80 @ Madison Ave (Exit 5 - CB)', 'D4', 'CB', 'I-80', 5.3, 'Pottawattamie', 41.2425, -95.8145, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 67],
+        ['D4-I80-MP007', 'I-80 @ Valley View Dr (Council Bluffs)', 'D4', 'CB', 'I-80', 7.1, 'Pottawattamie', 41.2585, -95.7925, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 68],
+        ['D4-I80-MP008', 'I-80 @ US-6 Kanesville Blvd (Exit 8 - CB)', 'D4', 'CB', 'I-80', 8.4, 'Pottawattamie', 41.2745, -95.7745, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 69],
+        ['D4-I29-MP047', 'I-29 @ IA-370 / Bellevue Bridge Rd (CB)', 'D4', 'CB', 'I-29', 47.2, 'Pottawattamie', 41.1865, -95.8765, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 69],
+        ['D4-I29-MP049', 'I-29 @ Nebraska Ave / Lake Manawa (CB)', 'D4', 'CB', 'I-29', 49.4, 'Pottawattamie', 41.2145, -95.8785, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 67],
+        ['D4-I29-MP052', 'I-29 @ 9th Ave / West Broadway (CB)', 'D4', 'CB', 'I-29', 52.3, 'Pottawattamie', 41.2585, -95.8965, 'SmartSensor HD', 'DEGRADED', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 60],
+        ['D4-I29-MP054', 'I-29 @ N 25th St (Council Bluffs)', 'D4', 'CB', 'I-29', 54.1, 'Pottawattamie', 41.2795, -95.8995, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 65],
+        ['D4-I29-MP055', 'I-29 @ N 35th St / Harrah’s (CB)', 'D4', 'CB', 'I-29', 55.3, 'Pottawattamie', 41.2985, -95.9025, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 66],
+        ['D4-I29-MP061', 'I-29 @ Crescent / I-680 South Jct (CB)', 'D4', 'CB', 'I-29', 61.2, 'Pottawattamie', 41.3685, -95.9065, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 69],
+        ['D4-I480-MP000', 'I-480 @ Missouri River Bridge (CB/Omaha)', 'D4', 'CB', 'I-480', 0.3, 'Pottawattamie', 41.2615, -95.9155, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 61],
+        ['D4-I680-MP001', 'I-680 @ Mormon Bridge / N Omaha (CB)', 'D4', 'CB', 'I-680', 1.2, 'Pottawattamie', 41.3515, -95.9365, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 68],
+        ['D4-I80-MP017', 'I-80 @ Underwood (Exit 17)', 'D4', 'RURAL', 'I-80', 17.3, 'Pottawattamie', 41.3845, -95.6785, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D4-I80-MP027', 'I-80 @ I-680 East Jct (Neola)', 'D4', 'RURAL', 'I-80', 27.4, 'Pottawattamie', 41.4885, -95.5545, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 72],
+        ['D4-I80-MP040', 'I-80 @ Avoca (US-59)', 'D4', 'RURAL', 'I-80', 40.2, 'Pottawattamie', 41.4645, -95.3345, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D4-I80-MP060', 'I-80 @ Atlantic (US-71)', 'D4', 'RURAL', 'I-80', 60.1, 'Cass', 41.4585, -94.9845, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 72],
+        ['D4-I80-MP076', 'I-80 @ Adair (Exit 76)', 'D4', 'RURAL', 'I-80', 76.3, 'Adair', 41.4985, -94.6445, 'EIS RTMS G4', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D4-I80-MP093', 'I-80 @ Stuart (Exit 93)', 'D4', 'RURAL', 'I-80', 93.4, 'Adair', 41.5145, -94.3185, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D4-I80-MP110', 'I-80 @ De Soto RWIS (US-169)', 'D4', 'RURAL', 'I-80', 110.2, 'Dallas', 41.5415, -94.0125, 'EIS RTMS G4', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 70],
+        ['D4-I29-MP035', 'I-29 @ Glenwood (US-34)', 'D4', 'RURAL', 'I-29', 35.4, 'Mills', 41.0385, -95.8145, 'SmartSensor V', 'OFFLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 70],
+
+        // District 5 - Southeast (14 stations)
+        ['D5-US34-MP155', 'US-34 @ Chariton West (IA-14)', 'D5', 'RURAL', 'US-34', 155.2, 'Lucas', 41.0125, -93.3245, 'Houston Radar DR600', 'ONLINE', ['EB L1', 'WB L1'], 64],
+        ['D5-US34-MP179', 'US-34 @ Albia Bypass (IA-5)', 'D5', 'RURAL', 'US-34', 179.4, 'Monroe', 41.0185, -92.8145, 'Houston Radar DR600', 'ONLINE', ['EB L1', 'WB L1'], 64],
+        ['D5-US34-MP191', 'US-34 @ Ottumwa West (US-63 North)', 'D5', 'RURAL', 'US-34', 191.2, 'Wapello', 41.0145, -92.4485, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 64],
+        ['D5-US34-MP195', 'US-34 @ Ottumwa East (Des Moines River)', 'D5', 'RURAL', 'US-34', 195.4, 'Wapello', 41.0065, -92.3945, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 63],
+        ['D5-US34-MP212', 'US-34 @ Fairfield Bypass (IA-1)', 'D5', 'RURAL', 'US-34', 212.6, 'Jefferson', 40.9865, -91.9645, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D5-US34-MP235', 'US-34 @ Mount Pleasant (US-218 Jct)', 'D5', 'RURAL', 'US-34', 235.3, 'Henry', 40.9585, -91.5345, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D5-US34-MP261', 'US-34 @ Roosevelt Ave (Burlington)', 'D5', 'RURAL', 'US-34', 261.2, 'Des Moines', 40.8145, -91.1345, 'SmartSensor Matrix', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 61],
+        ['D5-US34-MP263', 'US-34 @ Great River Bridge (IA/IL Line)', 'D5', 'RURAL', 'US-34', 263.4, 'Des Moines', 40.8115, -91.0985, 'SmartSensor HD', 'DEGRADED', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 57],
+        ['D5-US61-MP021', 'US-61 @ Fort Madison Bypass (IA-2)', 'D5', 'RURAL', 'US-61', 21.4, 'Lee', 40.6345, -91.3485, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 65],
+        ['D5-US61-MP042', 'US-61 @ Burlington North (Agency St)', 'D5', 'RURAL', 'US-61', 42.3, 'Des Moines', 40.8345, -91.1385, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 64],
+        ['D5-US61-MP086', 'US-61 @ Muscatine Bypass (IA-38)', 'D5', 'RURAL', 'US-61', 86.5, 'Muscatine', 41.4485, -91.0685, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 65],
+        ['D5-US218-MP018', 'US-218 @ Donnellson (IA-2)', 'D5', 'RURAL', 'US-218', 18.2, 'Lee', 40.6485, -91.5585, 'SmartSensor V', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 66],
+        ['D5-US218-MP058', 'US-218 @ Ainsworth / Washington (IA-92)', 'D5', 'RURAL', 'US-218', 58.4, 'Washington', 41.2885, -91.5525, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 67],
+        ['D5-US63-MP058', 'US-63 @ Eddyville RWIS / Des Moines River', 'D5', 'RURAL', 'US-34', 58.1, 'Mahaska', 41.1585, -92.6345, 'EIS RTMS G4', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 66],
+
+        // District 6 - East Central (22 stations: Cedar Rapids, Iowa City, Quad Cities)
+        ['D6-I80-MP225', 'I-80 @ Amana / Little Amana (IA-149)', 'D6', 'RURAL', 'I-80', 225.3, 'Iowa', 41.7245, -91.8745, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D6-I80-MP239', 'I-80 @ I-380 / US-218 System Interchange (IC)', 'D6', 'IC', 'I-80', 239.4, 'Johnson', 41.6945, -91.6485, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 66],
+        ['D6-I80-MP240', 'I-80 @ Coral Ridge Ave (Coralville)', 'D6', 'IC', 'I-80', 240.3, 'Johnson', 41.6925, -91.6085, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 65],
+        ['D6-I80-MP242', 'I-80 @ 1st Ave (Coralville)', 'D6', 'IC', 'I-80', 242.1, 'Johnson', 41.6885, -91.5685, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'EB L3', 'WB L1', 'WB L2', 'WB L3'], 64],
+        ['D6-I80-MP244', 'I-80 @ Dubuque St (Iowa City)', 'D6', 'IC', 'I-80', 244.2, 'Johnson', 41.6845, -91.5345, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 65],
+        ['D6-I80-MP246', 'I-80 @ IA-1 / Dodge St (Iowa City)', 'D6', 'IC', 'I-80', 246.4, 'Johnson', 41.6785, -91.4985, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D6-I80-MP267', 'I-80 @ Wilton / Muscatine (IA-38)', 'D6', 'RURAL', 'I-80', 267.3, 'Cedar', 41.6385, -91.0245, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 71],
+        ['D6-I80-MP290', 'I-80 @ I-280 West Split (Davenport)', 'D6', 'QC', 'I-80', 290.2, 'Scott', 41.6045, -90.6645, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 68],
+        ['D6-I80-MP295', 'I-80 @ US-61 Brady St (Davenport)', 'D6', 'QC', 'I-80', 295.4, 'Scott', 41.5945, -90.5745, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 67],
+        ['D6-I80-MP298', 'I-80 @ I-74 North Jct (Davenport)', 'D6', 'QC', 'I-80', 298.1, 'Scott', 41.5885, -90.5185, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 67],
+        ['D6-I80-MP306', 'I-80 @ Mississippi River Bridge (LeClaire)', 'D6', 'QC', 'I-80', 306.4, 'Scott', 41.5825, -90.3545, 'SmartSensor HD', 'DEGRADED', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 61],
+        ['D6-I74-MP002', 'I-74 @ 53rd St (Davenport)', 'D6', 'QC', 'I-74', 2.3, 'Scott', 41.5725, -90.5165, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 64],
+        ['D6-I74-MP004', 'I-74 @ Middle Rd / Spruce Hills (Bettendorf)', 'D6', 'QC', 'I-74', 4.1, 'Scott', 41.5445, -90.5145, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 62],
+        ['D6-I74-MP005', 'I-74 @ Mississippi River Arch Bridge (Bettendorf)', 'D6', 'QC', 'I-74', 5.2, 'Scott', 41.5225, -90.5125, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 60],
+        ['D6-I280-MP004', 'I-280 @ Locust St / US-6 (Davenport)', 'D6', 'QC', 'I-280', 4.2, 'Scott', 41.5385, -90.6645, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 67],
+        ['D6-I280-MP009', 'I-280 @ Mississippi River Bridge (Rock Island)', 'D6', 'QC', 'I-280', 9.4, 'Scott', 41.4845, -90.6145, 'SmartSensor HD', 'ONLINE', ['EB L1', 'EB L2', 'WB L1', 'WB L2'], 66],
+        ['D6-I380-MP004', 'I-380 @ Penn St (North Liberty)', 'D6', 'IC', 'I-380', 4.3, 'Johnson', 41.7485, -91.6685, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 68],
+        ['D6-I380-MP013', 'I-380 @ Wright Brothers Blvd / CID Airport', 'D6', 'CR', 'I-380', 13.4, 'Linn', 41.8845, -91.6885, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 67],
+        ['D6-I380-MP016', 'I-380 @ US-30 / US-151 (Cedar Rapids)', 'D6', 'CR', 'I-380', 16.2, 'Linn', 41.9345, -91.6845, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 65],
+        ['D6-I380-MP019', 'I-380 @ Diagonal Dr / S-Curve (Downtown CR)', 'D6', 'CR', 'I-380', 19.4, 'Linn', 41.9765, -91.6745, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 58],
+        ['D6-I380-MP021', 'I-380 @ 1st Ave / H Ave (Cedar Rapids)', 'D6', 'CR', 'I-380', 21.1, 'Linn', 41.9945, -91.6685, 'SmartSensor HD', 'ONLINE', ['NB L1', 'NB L2', 'NB L3', 'SB L1', 'SB L2', 'SB L3'], 61],
+        ['D6-I380-MP024', 'I-380 @ Blairs Ferry Rd / Boyson Rd (Hiawatha)', 'D6', 'CR', 'I-380', 24.3, 'Linn', 42.0385, -91.6785, 'SmartSensor HD', 'OFFLINE', ['NB L1', 'NB L2', 'SB L1', 'SB L2'], 64]
+      ];
+
+      return RAW_STATIONS.map((row, idx) => {
+        const [id, name, district, metro, route, milepost, county, lat, lon, model, status, lanes, baseSpeed] = row;
+        return {
+          id,
+          name,
+          district,
+          metro,
+          route,
+          milepost,
+          county,
+          lat,
+          lon,
+          model,
+          status,
+          commType: idx % 3 === 0 ? 'DOT Fiber Ring' : 'Cradlepoint 5G/LTE',
+          voltage: status === 'OFFLINE' ? '0.0 V' : (13.4 + (idx % 6) * 0.1).toFixed(1) + ' V',
+          lastHeartbeat: status === 'OFFLINE' ? '47m ago' : (status === 'DEGRADED' ? '3m ago' : '12s ago'),
+          isNewFromApi: false,
+          source: 'Baseline Inventory',
+          lanes: generateLaneHistory(idx + 1, lanes, status, baseSpeed)
+        };
+      });
+    }
+
+    // Paginated ArcGIS REST auto-discovery and spatial deduplication
+    function classifyDistrictFromCoords(lon, lat) {
+      if (lon < -94.45) return lat >= 41.95 ? 'D3' : 'D4';
+      if (lon < -92.65) {
+        if (lat >= 42.45) return 'D2';
+        if (lat >= 41.25) return 'D1';
+        return 'D5';
+      }
+      if (lat >= 42.55) return 'D2';
+      if (lat >= 41.35) return 'D6';
+      return 'D5';
+    }
+
+    function classifyMetroFromCoords(lon, lat) {
+      let bestMetro = 'RURAL';
+      let minDist = 0.22;
+      METROS.forEach(m => {
+        if (m.id === 'RURAL') return;
+        const d = Math.hypot(lon - m.lon, lat - m.lat);
+        if (d < minDist) {
+          minDist = d;
+          bestMetro = m.id;
+        }
+      });
+      return bestMetro;
+    }
+
+    async function fetchPaginatedArcGisEndpoint(baseUrl) {
+      const allFeatures = [];
+      let offset = 0;
+      const pageSize = 500;
+      let keepFetching = true;
+
+      while (keepFetching && offset < 5000) {
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        const pagedUrl = `${baseUrl}${sep}resultOffset=${offset}&resultRecordCount=${pageSize}`;
+        const resp = await fetch(pagedUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const batch = Array.isArray(data.features) ? data.features : (Array.isArray(data) ? data : []);
+        allFeatures.push(...batch);
+        if (data.exceededTransferLimit && batch.length > 0) {
+          offset += batch.length;
+        } else {
+          keepFetching = false;
+        }
+      }
+      return allFeatures;
+    }
+
+    function mergeApiFeatures(features) {
+      const existingById = new Map(state.sensors.map(s => [s.id.toUpperCase(), s]));
+      const persisted = loadPersistedDiscoveredSensors(state.pageLoadCount);
+      const persistedById = new Map(persisted.map(p => [p.id.toUpperCase(), p]));
+      let addedCount = 0;
+      let updatedCount = 0;
+
+      features.forEach((feat, idx) => {
+        const attrs = feat.attributes || feat;
+        const geom = feat.geometry || {};
+        const lat = Number(geom.y ?? attrs.LATITUDE ?? attrs.lat ?? attrs.y);
+        const lon = Number(geom.x ?? attrs.LONGITUDE ?? attrs.lon ?? attrs.x);
+        if (!lat || !lon || isNaN(lat) || isNaN(lon)) return;
+
+        const rawId = String(
+          attrs.SENSOR_ID || attrs.DEVICE_ID || attrs.ID || attrs.id || attrs.OBJECTID || `API-RADAR-${idx + 1}`
+        ).trim();
+        const key = rawId.toUpperCase();
+
+        const name = String(attrs.LOCATION || attrs.NAME || attrs.name || attrs.DESCRIPTION || rawId).trim();
+        const routeMatch = (String(attrs.ROUTE || attrs.route || name).match(/\b(I-\d+|US-\d+|IA-\d+)\b/i));
+        const route = routeMatch ? routeMatch[1].toUpperCase() : 'I-80';
+        const speedVal = Number(attrs.AVG_SPEED ?? attrs.SPEED ?? attrs.speed ?? 0);
+        const rawStatus = String(attrs.STATUS || attrs.status || '').toUpperCase();
+
+        let normStatus = 'ONLINE';
+        if (rawStatus.includes('OFF') || rawStatus.includes('FAIL') || rawStatus.includes('DOWN')) {
+          normStatus = 'OFFLINE';
+        } else if (rawStatus.includes('DEG') || rawStatus.includes('WARN') || (speedVal > 0 && speedVal < 40)) {
+          normStatus = 'DEGRADED';
+        }
+
+        const existing = existingById.get(key);
+        if (existing) {
+          existing.status = normStatus;
+          existing.lastHeartbeat = normStatus === 'OFFLINE' ? '45m ago' : '8s ago';
+          existing.lanes = generateLaneHistory(idx + 11, existing.lanes.map(l => l.lane), normStatus, speedVal || 65);
+          updatedCount++;
+        } else {
+          // Skip stations within ~120m of an existing baseline sensor to prevent duplicate pins
+          const nearBaseline = state.sensors.some(s => Math.hypot(s.lon - lon, s.lat - lat) < 0.0012);
+          if (nearBaseline) return;
+
+          const district = classifyDistrictFromCoords(lon, lat);
+          const metro = classifyMetroFromCoords(lon, lat);
+          const prevSaved = persistedById.get(key);
+          const discoveredAtLoad = prevSaved ? prevSaved.discoveredAtLoad : state.pageLoadCount;
+          const isNewFromApi = (state.pageLoadCount - discoveredAtLoad) <= 2;
+
+          const newSensor = {
+            id: rawId,
+            name,
+            district,
+            metro,
+            route,
+            milepost: Number(attrs.MILEPOST ?? attrs.milepost ?? 0),
+            county: String(attrs.COUNTY || attrs.county || 'Statewide'),
+            lat,
+            lon,
+            model: String(attrs.MODEL || attrs.model || 'SmartSensor HD'),
+            status: normStatus,
+            commType: 'Cradlepoint 5G/LTE',
+            voltage: normStatus === 'OFFLINE' ? '0.0 V' : '13.6 V',
+            lastHeartbeat: normStatus === 'OFFLINE' ? '41m ago' : '10s ago',
+            isNewFromApi,
+            discoveredAtLoad,
+            source: 'Live ArcGIS API',
+            lanes: generateLaneHistory(idx + 50, ['NB/EB L1', 'NB/EB L2', 'SB/WB L1', 'SB/WB L2'], normStatus, speedVal || 66)
+          };
+
+          state.sensors.push(newSensor);
+          existingById.set(key, newSensor);
+          persistedById.set(key, newSensor);
+          addedCount++;
+        }
+      });
+
+      savePersistedDiscoveredSensors(Array.from(persistedById.values()));
+      return { addedCount, updatedCount };
+    }
+
+    async function pollLiveApiFeed(manualTrigger = false) {
+      const statusEl = document.getElementById('api-sync-status-text');
+      const primaryUrl = document.getElementById('custom-api-url').value.trim();
+      const backupUrl = 'https://services.arcgis.com/8lRhdTsQyJpO52F1/arcgis/rest/services/Sensors/FeatureServer/0/query?where=1%3D1&outFields=*&f=json';
+
+      if (statusEl) statusEl.textContent = 'Querying Iowa DOT ArcGIS FeatureServer...';
+
+      try {
+        let features = [];
+        try {
+          features = await fetchPaginatedArcGisEndpoint(primaryUrl);
+        } catch (err1) {
+          features = await fetchPaginatedArcGisEndpoint(backupUrl);
+        }
+
+        const { addedCount, updatedCount } = mergeApiFeatures(features);
+        recordLoggedSensorsSnapshot();
+        refreshAllViews();
+
+        const msg = `Synced ${features.length} API records (${addedCount} new, ${updatedCount} updated)`;
+        if (statusEl) statusEl.textContent = msg;
+        if (manualTrigger) showToast(msg);
+      } catch (err) {
+        // Refresh rolling intervals for active inventory when offline/CORS-blocked
+        state.sensors.forEach((s, i) => {
+          const baseSpd = s.metro === 'RURAL' ? 71 : 64;
+          s.lanes = generateLaneHistory(i + Math.floor(Date.now() / 60000), s.lanes.map(l => l.lane), s.status, baseSpd);
+        });
+        recordLoggedSensorsSnapshot();
+        refreshAllViews();
+
+        const fallbackMsg = `Active on 134+ local inventory (${err.message || 'CORS / Offline fallback'})`;
+        if (statusEl) statusEl.textContent = fallbackMsg;
+        if (manualTrigger) showToast('Telemetry intervals refreshed (offline/CORS fallback)');
+      }
+    }
+
+    function importPastedJson() {
+      const raw = document.getElementById('paste-json-input').value.trim();
+      if (!raw) {
+        showToast('Paste a JSON array first');
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        const list = Array.isArray(parsed) ? parsed : (parsed.features || []);
+        const { addedCount, updatedCount } = mergeApiFeatures(list);
+        recordLoggedSensorsSnapshot();
+        refreshAllViews();
+        showToast(`Imported JSON: ${addedCount} new, ${updatedCount} updated`);
+      } catch (e) {
+        showToast('Invalid JSON payload');
+      }
+    }
+
+    function clearDiscoveredCache() {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.DISCOVERED);
+        localStorage.removeItem(STORAGE_KEYS.PAGE_LOADS);
+      } catch (e) {}
+      state.pageLoadCount = 1;
+      state.sensors = buildBaselineInventory();
+      refreshAllViews();
+      showToast('Cleared discovered API cache');
+    }
+
+    function toggleAutoPoll() {
+      const btn = document.getElementById('btn-autopoll');
+      if (state.autoPollTimer) {
+        clearInterval(state.autoPollTimer);
+        state.autoPollTimer = null;
+        btn.textContent = 'Auto-Poll (60s): OFF';
+        btn.classList.remove('btn-active');
+        showToast('Auto-Poll stopped');
+      } else {
+        state.autoPollTimer = setInterval(() => pollLiveApiFeed(false), 60000);
+        btn.textContent = 'Auto-Poll (60s): ON';
+        btn.classList.add('btn-active');
+        showToast('Auto-Poll enabled (every 60s)');
+      }
+    }
+
+    // Traffic study CSV logger
+    function toggleSensorCsvLogging(sensorId) {
+      if (state.loggedSensorIds.has(sensorId)) {
+        state.loggedSensorIds.delete(sensorId);
+        showToast(`Stopped CSV logging for ${sensorId}`);
+      } else {
+        state.loggedSensorIds.add(sensorId);
+        const sensor = state.sensors.find(s => s.id === sensorId);
+        if (sensor) appendSensorRowsToStudy(sensor);
+        showToast(`Logging ${sensorId} for CSV traffic study`);
+      }
+      saveCsvLoggerState();
+      updateCsvLoggerDrawerUi();
+      renderRadarCards();
+    }
+
+    function appendSensorRowsToStudy(sensor) {
+      const dateStr = formatCstDate();
+      sensor.lanes.forEach(laneObj => {
+        laneObj.intervals.forEach(iv => {
+          const dedupKey = `${sensor.id}|${iv.time}|${laneObj.lane}`;
+          if (state.csvSeenKeys.has(dedupKey)) return;
+          state.csvSeenKeys.add(dedupKey);
+          state.csvStudyRows.push({
+            date_cst: dateStr,
+            interval_time_cst: iv.time,
+            station_id: sensor.id,
+            station_name: sensor.name,
+            district: sensor.district,
+            metro: sensor.metro,
+            route: sensor.route,
+            milepost: sensor.milepost,
+            county: sensor.county,
+            latitude: sensor.lat,
+            longitude: sensor.lon,
+            radar_model: sensor.model,
+            status: sensor.status,
+            lane_name: laneObj.lane,
+            avg_speed_mph: iv.speed === null ? '' : iv.speed,
+            vehicle_count: iv.count === null ? '' : iv.count
+          });
+        });
+      });
+    }
+
+    function recordLoggedSensorsSnapshot() {
+      if (state.loggedSensorIds.size === 0) return;
+      state.sensors.forEach(s => {
+        if (state.loggedSensorIds.has(s.id)) {
+          appendSensorRowsToStudy(s);
+        }
+      });
+      saveCsvLoggerState();
+      updateCsvLoggerDrawerUi();
+    }
+
+    function updateCsvLoggerDrawerUi() {
+      const countBadge = document.getElementById('hdr-logged-count');
+      const trackedEl = document.getElementById('csv-tracked-sensors');
+      const rowCountEl = document.getElementById('csv-row-count');
+      const chipsList = document.getElementById('csv-logged-sensors-list');
+      const previewBox = document.getElementById('csv-preview-box');
+      const drawerBtn = document.getElementById('btn-csv-drawer');
+
+      if (countBadge) countBadge.textContent = state.loggedSensorIds.size;
+      if (trackedEl) trackedEl.textContent = state.loggedSensorIds.size;
+      if (rowCountEl) rowCountEl.textContent = state.csvStudyRows.length;
+
+      if (drawerBtn) {
+        if (state.loggedSensorIds.size > 0) drawerBtn.classList.add('btn-logging');
+        else drawerBtn.classList.remove('btn-logging');
+      }
+
+      if (chipsList) {
+        if (state.loggedSensorIds.size === 0) {
+          chipsList.innerHTML = '';
+        } else {
+          chipsList.innerHTML = Array.from(state.loggedSensorIds).map(id => `
+            <span class="logged-chip">
+              <span>● ${id}</span>
+              <button style="background:none;border:none;color:#fca5a5;cursor:pointer;font-weight:800;" onclick="toggleSensorCsvLogging('${id}')" title="Stop logging">×</button>
+            </span>
+          `).join('');
+        }
+      }
+
+      if (previewBox) {
+        if (state.csvStudyRows.length === 0) {
+          previewBox.textContent = 'No sensors currently logged. Click "+ Log CSV" on any radar card to begin recording.';
+        } else {
+          const header = 'date_cst,interval_time_cst,station_id,route,milepost,lane_name,avg_speed_mph,vehicle_count';
+          const sample = state.csvStudyRows.slice(-5).map(r =>
+            `${r.date_cst},${r.interval_time_cst},${r.station_id},${r.route},${r.milepost},"${r.lane_name}",${r.avg_speed_mph},${r.vehicle_count}`
+          );
+          previewBox.textContent = [header, ...sample].join('\n');
+        }
+      }
+    }
+
+    function downloadStudyCsv() {
+      if (state.csvStudyRows.length === 0) {
+        showToast('No recorded rows yet — click "+ Log CSV" on a sensor card first');
+        return;
+      }
+      const headers = [
+        'date_cst', 'interval_time_cst', 'station_id', 'station_name', 'district', 'metro',
+        'route', 'milepost', 'county', 'latitude', 'longitude', 'radar_model', 'status',
+        'lane_name', 'avg_speed_mph', 'vehicle_count'
+      ];
+      const csvLines = [headers.join(',')];
+      state.csvStudyRows.forEach(r => {
+        const line = headers.map(h => {
+          const val = String(r[h] ?? '');
+          return val.includes(',') || val.includes('"') ? `"${val.replace(/"/g, '""')}"` : val;
+        }).join(',');
+        csvLines.push(line);
+      });
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `iowadot_traffic_study_${formatCstDate()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${state.csvStudyRows.length} rows to CSV`);
+    }
+
+    function clearLoggedCsvRows() {
+      state.csvStudyRows = [];
+      state.csvSeenKeys.clear();
+      saveCsvLoggerState();
+      updateCsvLoggerDrawerUi();
+      showToast('Cleared recorded CSV study rows');
+    }
+
+    function stopLoggingAllSensors() {
+      state.loggedSensorIds.clear();
+      saveCsvLoggerState();
+      updateCsvLoggerDrawerUi();
+      renderRadarCards();
+      showToast('Stopped logging all sensors');
+    }
+
+    // Filtering and formatting helpers
+    function getFilteredSensors(ignoreKey = null) {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.sensors.filter(s => {
+        if (ignoreKey !== 'district' && state.selectedDistrict !== 'ALL' && s.district !== state.selectedDistrict) return false;
+        if (ignoreKey !== 'metro' && state.selectedMetro !== 'ALL' && s.metro !== state.selectedMetro) return false;
+        if (ignoreKey !== 'model' && state.selectedModel !== 'ALL' && s.model !== state.selectedModel) return false;
+        if (ignoreKey !== 'corridor' && state.selectedCorridor !== 'ALL' && s.route !== state.selectedCorridor) return false;
+        if (ignoreKey !== 'status' && state.selectedStatus !== 'ALL') {
+          if (state.selectedStatus === 'NEW') {
+            if (!s.isNewFromApi) return false;
+          } else if (s.status !== state.selectedStatus) {
+            return false;
+          }
+        }
+        if (q) {
+          const hay = `${s.id} ${s.name} ${s.route} mp ${s.milepost} ${s.county} ${s.metro} ${s.district} ${s.model}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function getSpeedColor(speed) {
+      if (speed === null || speed === undefined) return '#64748b';
+      if (speed >= 70) return '#10b981';
+      if (speed >= 55) return '#22c55e';
+      if (speed >= 40) return '#f59e0b';
+      return '#ef4444';
+    }
+
+    function getStatusBadge(status) {
+      if (status === 'ONLINE') return '<span class="badge badge-online">ONLINE</span>';
+      if (status === 'DEGRADED') return '<span class="badge badge-degraded">DEGRADED</span>';
+      return '<span class="badge badge-offline">OFFLINE</span>';
+    }
+
+    // Filter card row builders (districts, metros, hardware models, corridors)
+    function buildDistrictCards() {
+      const container = document.getElementById('district-cards-row');
+      if (!container) return;
+      const basePool = getFilteredSensors('district');
+      const totalUp = basePool.filter(s => s.status === 'ONLINE').length;
+
+      let html = `
+        <button class="filter-card ${state.selectedDistrict === 'ALL' ? 'active' : ''}" onclick="setDistrictFilter('ALL')">
+          <div class="fc-top">
+            <span class="fc-code">ALL DISTRICTS</span>
+            <span class="fc-ratio" style="color:#4ade80;">${totalUp}/${basePool.length}</span>
+          </div>
+          <div class="fc-title">Statewide Network (D1–D6)</div>
+          <div class="fc-bar"><div class="fc-bar-fill" style="width:${basePool.length ? Math.round((totalUp / basePool.length) * 100) : 0}%"></div></div>
+        </button>
+      `;
+
+      DISTRICTS.forEach(d => {
+        const subset = basePool.filter(s => s.district === d.id);
+        const up = subset.filter(s => s.status === 'ONLINE').length;
+        const pct = subset.length ? Math.round((up / subset.length) * 100) : 0;
+        html += `
+          <button class="filter-card ${state.selectedDistrict === d.id ? 'active' : ''}" onclick="setDistrictFilter('${d.id}')">
+            <div class="fc-top">
+              <span class="fc-code">${d.code}</span>
+              <span class="fc-ratio" style="color:${pct >= 90 ? '#4ade80' : '#fbbf24'};">${up}/${subset.length}</span>
+            </div>
+            <div class="fc-title">${d.name.replace(/^District \d • /, '')}</div>
+            <div class="fc-bar"><div class="fc-bar-fill" style="width:${pct}%"></div></div>
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+      const note = document.getElementById('district-summary-note');
+      if (note) note.textContent = state.selectedDistrict === 'ALL' ? 'All 6 Districts Active' : `Filtered: ${state.selectedDistrict}`;
+    }
+
+    function buildCityCards() {
+      const container = document.getElementById('city-cards-row');
+      if (!container) return;
+      const basePool = getFilteredSensors('metro');
+      const totalUp = basePool.filter(s => s.status === 'ONLINE').length;
+
+      let html = `
+        <button class="filter-card compact ${state.selectedMetro === 'ALL' ? 'active' : ''}" onclick="setMetroFilter('ALL')">
+          <div class="fc-top">
+            <span class="fc-code">ALL</span>
+            <span class="fc-ratio" style="color:#4ade80;">${totalUp}/${basePool.length}</span>
+          </div>
+          <div class="fc-title">All Metros</div>
+        </button>
+      `;
+
+      METROS.forEach(m => {
+        const subset = basePool.filter(s => s.metro === m.id);
+        const up = subset.filter(s => s.status === 'ONLINE').length;
+        html += `
+          <button class="filter-card compact ${state.selectedMetro === m.id ? 'active' : ''}" onclick="setMetroFilter('${m.id}')">
+            <div class="fc-top">
+              <span class="fc-code">${m.code}</span>
+              <span class="fc-ratio" style="color:#94a3b8;">${up}/${subset.length}</span>
+            </div>
+            <div class="fc-title">${m.name}</div>
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+      const note = document.getElementById('metro-summary-note');
+      if (note) note.textContent = state.selectedMetro === 'ALL' ? 'Statewide Metros' : `Metro: ${state.selectedMetro}`;
+    }
+
+    function buildModelCards() {
+      const container = document.getElementById('model-cards-row');
+      if (!container) return;
+      const basePool = getFilteredSensors('model');
+      const totalUp = basePool.filter(s => s.status === 'ONLINE').length;
+
+      let html = `
+        <button class="filter-card compact ${state.selectedModel === 'ALL' ? 'active' : ''}" onclick="setModelFilter('ALL')">
+          <div class="fc-top">
+            <span class="fc-code">ALL MODELS</span>
+            <span class="fc-ratio" style="color:#4ade80;">${totalUp}/${basePool.length}</span>
+          </div>
+          <div class="fc-title">All Hardware</div>
+        </button>
+      `;
+
+      RADAR_MODELS.forEach(mod => {
+        const subset = basePool.filter(s => s.model === mod);
+        const up = subset.filter(s => s.status === 'ONLINE').length;
+        const shortTag = mod.replace('SmartSensor ', 'SS ').replace('Houston Radar ', '').replace('EIS ', '');
+        html += `
+          <button class="filter-card ${state.selectedModel === mod ? 'active' : ''}" onclick="setModelFilter('${mod}')">
+            <div class="fc-top">
+              <span class="fc-code">${shortTag}</span>
+              <span class="fc-ratio" style="color:#94a3b8;">${up}/${subset.length}</span>
+            </div>
+            <div class="fc-title">${mod}</div>
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+      const note = document.getElementById('model-summary-note');
+      if (note) note.textContent = state.selectedModel === 'ALL' ? 'All Hardware Types' : `Model: ${state.selectedModel}`;
+    }
+
+    function buildCorridorCards() {
+      const container = document.getElementById('corridor-cards-row');
+      if (!container) return;
+      const basePool = getFilteredSensors('corridor');
+
+      let html = `
+        <button class="filter-card compact ${state.selectedCorridor === 'ALL' ? 'active' : ''}" onclick="setCorridorFilter('ALL')">
+          <div class="fc-top">
+            <span class="fc-code">ALL ROUTES</span>
+            <span class="fc-ratio" style="color:#4ade80;">${basePool.length}</span>
+          </div>
+          <div class="fc-title">All Highways</div>
+        </button>
+      `;
+
+      CORRIDOR_LIST.forEach(rt => {
+        const subset = basePool.filter(s => s.route === rt);
+        if (subset.length === 0) return;
+        const up = subset.filter(s => s.status === 'ONLINE').length;
+        html += `
+          <button class="filter-card compact ${state.selectedCorridor === rt ? 'active' : ''}" onclick="setCorridorFilter('${rt}')">
+            <div class="fc-top">
+              <span class="fc-code">${rt}</span>
+              <span class="fc-ratio" style="color:#94a3b8;">${up}/${subset.length}</span>
+            </div>
+            <div class="fc-title">${rt.startsWith('I-') ? 'Interstate' : 'US Hwy'}</div>
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+      const note = document.getElementById('corridor-summary-note');
+      if (note) note.textContent = state.selectedCorridor === 'ALL' ? 'All Routes' : `Corridor: ${state.selectedCorridor}`;
+    }
+
+    // Interactive SVG map rendering and pan/zoom controls
+    function renderInteractiveIowaMap() {
+      const svg = document.getElementById('iowa-gis-svg');
+      if (!svg) return;
+
+      const visibleSensors = getFilteredSensors();
+      const readout = document.getElementById('map-filter-readout');
+      if (readout) {
+        readout.textContent = `Showing ${visibleSensors.length} station(s) • Zoom ${state.mapTransform.scale.toFixed(1)}x`;
+      }
+
+      const borderSvgPts = IOWA_BORDER_LONLAT.map(([lon, lat]) => lonLatToSvg(lon, lat).join(',')).join(' ');
+
+      const districtPolysSvg = DISTRICT_POLYGONS_LONLAT.map(d => {
+        const pts = d.pts.map(([lon, lat]) => lonLatToSvg(lon, lat).join(',')).join(' ');
+        const isSel = state.selectedDistrict === d.id;
+        return `<polygon points="${pts}" fill="${isSel ? 'rgba(56, 189, 248, 0.16)' : d.fill}" stroke="rgba(148,163,184,0.12)" stroke-width="0.8" />`;
+      }).join('');
+
+      const corridorsSvg = IOWA_CORRIDOR_REF_PATHS.map(pathObj => {
+        const dStr = pathObj.pts.map(([lon, lat], i) => {
+          const [x, y] = lonLatToSvg(lon, lat);
+          return `${i === 0 ? 'M' : 'L'}${x},${y}`;
+        }).join(' ');
+        const dashAttr = pathObj.dash ? `stroke-dasharray="${pathObj.dash}"` : '';
+        return `<path d="${dStr}" fill="none" stroke="${pathObj.color}" stroke-width="${pathObj.width}" ${dashAttr} stroke-linecap="round" stroke-linejoin="round" />`;
+      }).join('');
+
+      const metroLabelsSvg = METROS.filter(m => m.id !== 'RURAL').map(m => {
+        const [x, y] = lonLatToSvg(m.lon, m.lat);
+        return `
+          <g transform="translate(${x},${y})" style="cursor:pointer;" onclick="zoomToMetroPreset('${m.id}')">
+            <circle r="11" fill="none" stroke="rgba(56, 189, 248, 0.28)" stroke-width="1" stroke-dasharray="2,2" />
+            <text y="-14" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="9.5" font-weight="700">${m.code}</text>
+          </g>
+        `;
+      }).join('');
+
+      const pinsSvg = visibleSensors.map(s => {
+        const [x, y] = lonLatToSvg(s.lon, s.lat);
+        let fill = '#22c55e';
+        if (s.status === 'OFFLINE') fill = '#ef4444';
+        else if (s.status === 'DEGRADED') fill = '#f59e0b';
+        else if (s.isNewFromApi) fill = '#38bdf8';
+
+        const isHighlighted = state.highlightedSensorId === s.id;
+        const r = isHighlighted ? 6.5 : 4.2;
+        const stroke = isHighlighted ? '#ffffff' : '#080c14';
+        const sw = isHighlighted ? 2 : 1.1;
+
+        return `
+          <circle
+            cx="${x}" cy="${y}" r="${r}"
+            fill="${fill}" stroke="${stroke}" stroke-width="${sw}"
+            style="cursor:pointer;"
+            onmouseenter="showMapPinTooltip(event, '${s.id}')"
+            onmouseleave="hideMapPinTooltip()"
+            onclick="selectRadarPinOnMap('${s.id}')"
+          />
+        `;
+      }).join('');
+
+      const { scale, tx, ty } = state.mapTransform;
+      svg.innerHTML = `
+        <defs>
+          <clipPath id="iowa-state-clip">
+            <polygon points="${borderSvgPts}" />
+          </clipPath>
+        </defs>
+
+        <g id="map-pan-zoom-layer" transform="translate(${tx}, ${ty}) scale(${scale})">
+          <!-- State outline -->
+          <polygon points="${borderSvgPts}" fill="#0f1726" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.6" />
+
+          <!-- District shading and highway/river vectors clipped to state border -->
+          <g clip-path="url(#iowa-state-clip)">
+            ${districtPolysSvg}
+            ${corridorsSvg}
+          </g>
+
+          <!-- Metro reference rings -->
+          ${metroLabelsSvg}
+
+          <!-- Sensor pins -->
+          ${pinsSvg}
+        </g>
+
+        <!-- North indicator -->
+        <g transform="translate(918, 38)">
+          <circle r="16" fill="rgba(11,15,23,0.85)" stroke="#2f3d54" stroke-width="1" />
+          <text y="-4" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="9" font-weight="800">N</text>
+          <path d="M0,-12 L3,-3 L0,-5 L-3,-3 Z" fill="#38bdf8" />
+        </g>
+      `;
+    }
+
+    function showMapPinTooltip(evt, sensorId) {
+      const s = state.sensors.find(item => item.id === sensorId);
+      const tip = document.getElementById('map-tooltip');
+      const vp = document.getElementById('map-viewport');
+      if (!s || !tip || !vp) return;
+
+      const rect = vp.getBoundingClientRect();
+      const left = Math.min(rect.width - 265, Math.max(10, evt.clientX - rect.left + 12));
+      const top = Math.min(rect.height - 85, Math.max(10, evt.clientY - rect.top - 12));
+
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+      tip.innerHTML = `
+        <div class="mono" style="font-weight:800;color:#7dd3fc;">${s.id} • ${s.status}</div>
+        <div style="font-weight:600;margin-top:2px;">${s.name}</div>
+        <div class="mono" style="font-size:0.65rem;color:#94a3b8;margin-top:2px;">${s.district} • ${s.metro} • ${s.model}</div>
+      `;
+      tip.classList.remove('hidden');
+    }
+
+    function hideMapPinTooltip() {
+      const tip = document.getElementById('map-tooltip');
+      if (tip) tip.classList.add('hidden');
+    }
+
+    function selectRadarPinOnMap(sensorId) {
+      state.highlightedSensorId = sensorId;
+      const filtered = getFilteredSensors();
+      const idx = filtered.findIndex(s => s.id === sensorId);
+      if (idx !== -1) {
+        state.currentPage = Math.floor(idx / state.pageSize) + 1;
+      }
+      renderInteractiveIowaMap();
+      renderRadarCards();
+      const cardEl = document.getElementById(`card-${sensorId}`);
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function zoomMap(factor) {
+      const newScale = Math.max(1, Math.min(8, state.mapTransform.scale * factor));
+      if (newScale === 1) {
+        state.mapTransform = { scale: 1, tx: 0, ty: 0 };
+      } else {
+        const cx = 480;
+        const cy = 300;
+        const ratio = newScale / state.mapTransform.scale;
+        state.mapTransform.tx = cx - (cx - state.mapTransform.tx) * ratio;
+        state.mapTransform.ty = cy - (cy - state.mapTransform.ty) * ratio;
+        state.mapTransform.scale = newScale;
+      }
+      renderInteractiveIowaMap();
+    }
+
+    function resetMapZoom() {
+      state.mapTransform = { scale: 1, tx: 0, ty: 0 };
+      renderInteractiveIowaMap();
+    }
+
+    function zoomToMetroPreset(metroId) {
+      const m = METROS.find(item => item.id === metroId);
+      if (!m || metroId === 'RURAL') {
+        resetMapZoom();
+        return;
+      }
+      const [sx, sy] = lonLatToSvg(m.lon, m.lat);
+      const z = m.zoom;
+      state.mapTransform = {
+        scale: z,
+        tx: 480 - sx * z,
+        ty: 300 - sy * z
+      };
+      renderInteractiveIowaMap();
+    }
+
+    function setupMapPanning() {
+      const vp = document.getElementById('map-viewport');
+      if (!vp) return;
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+
+      vp.addEventListener('mousedown', e => {
+        if (e.target.tagName === 'circle') return;
+        dragging = true;
+        startX = e.clientX - state.mapTransform.tx;
+        startY = e.clientY - state.mapTransform.ty;
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (!dragging) return;
+        state.mapTransform.tx = e.clientX - startX;
+        state.mapTransform.ty = e.clientY - startY;
+        const layer = document.getElementById('map-pan-zoom-layer');
+        if (layer) {
+          layer.setAttribute('transform', `translate(${state.mapTransform.tx}, ${state.mapTransform.ty}) scale(${state.mapTransform.scale})`);
+        }
+      });
+
+      window.addEventListener('mouseup', () => { dragging = false; });
+
+      vp.addEventListener('wheel', e => {
+        e.preventDefault();
+        zoomMap(e.deltaY < 0 ? 1.2 : 0.84);
+      }, { passive: false });
+    }
+
+    // Radar telemetry cards and diagnostics modal
+    function renderRadarCards() {
+      const grid = document.getElementById('radar-cards-grid');
+      if (!grid) return;
+
+      const filtered = getFilteredSensors();
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+      if (state.currentPage > totalPages) state.currentPage = totalPages;
+
+      const startIdx = (state.currentPage - 1) * state.pageSize;
+      const pageItems = filtered.slice(startIdx, startIdx + state.pageSize);
+
+      const infoEl = document.getElementById('pagination-info');
+      if (infoEl) {
+        infoEl.textContent = total === 0
+          ? 'Showing 0 radars (adjust active filters)'
+          : `Showing ${startIdx + 1}–${Math.min(startIdx + state.pageSize, total)} of ${total} radars (Page ${state.currentPage} of ${totalPages})`;
+      }
+
+      const prevBtn = document.getElementById('btn-prev-page');
+      const nextBtn = document.getElementById('btn-next-page');
+      if (prevBtn) prevBtn.disabled = state.currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = state.currentPage >= totalPages;
+
+      if (pageItems.length === 0) {
+        grid.innerHTML = `
+          <div style="grid-column:1/-1;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:6px;padding:24px;text-align:center;color:#94a3b8;">
+            No radar detectors match your active filter combination.
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = pageItems.map(s => {
+        const timeHeaders = s.lanes[0] ? s.lanes[0].intervals.map(iv => `<th>${iv.time}</th>`).join('') : '';
+        const isLogging = state.loggedSensorIds.has(s.id);
+        const cardStatusClass = s.status === 'OFFLINE' ? 'status-offline' : (s.status === 'DEGRADED' ? 'status-degraded' : '');
+        const hlClass = state.highlightedSensorId === s.id ? 'highlighted' : '';
+
+        const lanesHtml = s.lanes.map(laneObj => {
+          const cells = laneObj.intervals.map(iv => {
+            if (iv.speed === null) {
+              return `<td><div class="speed-val" style="color:#64748b;">—</div><div class="count-val" style="color:#475569;">no data</div></td>`;
+            }
+            const spdColor = getSpeedColor(iv.speed);
+            const barPct = Math.min(100, Math.round((iv.speed / 85) * 100));
+            return `
+              <td>
+                <div class="speed-val" style="color:${spdColor};">${iv.speed} <span style="font-size:0.58rem;font-weight:600;">mph</span></div>
+                <div class="speed-bar-bg"><div class="speed-bar-fill" style="width:${barPct}%;background:${spdColor};"></div></div>
+                <div class="count-val">${iv.count} veh</div>
+              </td>
+            `;
+          }).join('');
+
+          return `
+            <tr>
+              <td class="mono" style="font-weight:700;color:#e2e8f0;white-space:nowrap;">${laneObj.lane}</td>
+              ${cells}
+            </tr>
+          `;
+        }).join('');
+
+        return `
+          <article id="card-${s.id}" class="radar-card ${cardStatusClass} ${hlClass}">
+            <div>
+              <div class="rc-header">
+                <div>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                    <span class="rc-id">${s.id}</span>
+                    ${getStatusBadge(s.status)}
+                    <span class="badge badge-neutral">${s.district} • ${s.metro}</span>
+                    ${s.isNewFromApi ? '<span class="badge badge-new">NEW FROM API</span>' : ''}
+                  </div>
+                  <div class="rc-title">${s.name}</div>
+                  <div class="rc-meta">${s.model} • ${s.county} Co. • ${s.commType}</div>
+                </div>
+              </div>
+
+              <div class="rc-location-strip">
+                <span>${s.route} • MP ${Number(s.milepost).toFixed(1)}</span>
+                <span>GPS: ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</span>
+              </div>
+
+              <div class="lane-table-wrap">
+                <table class="lane-table">
+                  <thead>
+                    <tr>
+                      <th>Lane</th>
+                      ${timeHeaders}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${lanesHtml}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="rc-footer">
+              <span>Supply: ${s.voltage} • Poll: ${s.lastHeartbeat}</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-sm ${isLogging ? 'btn-logging' : ''}" onclick="toggleSensorCsvLogging('${s.id}')">
+                  ${isLogging ? '● Logging CSV' : '+ Log CSV'}
+                </button>
+                <button class="btn btn-sm" onclick="openDiagnosticsModal('${s.id}')">Diagnostics / JSON</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function openDiagnosticsModal(sensorId) {
+      const s = state.sensors.find(item => item.id === sensorId);
+      const modal = document.getElementById('diag-modal');
+      if (!s || !modal) return;
+
+      document.getElementById('diag-modal-id').textContent = `${s.id} • ${s.district} • ${s.metro}`;
+      document.getElementById('diag-modal-title').textContent = s.name;
+
+      const payload = JSON.stringify({
+        stationId: s.id,
+        location: s.name,
+        district: s.district,
+        metro: s.metro,
+        corridor: s.route,
+        milepost: s.milepost,
+        coordinates: { lat: s.lat, lon: s.lon },
+        hardware: { model: s.model, backhaul: s.commType, cabinetVoltage: s.voltage },
+        status: s.status,
+        lastHeartbeat: s.lastHeartbeat,
+        lanes: s.lanes
+      }, null, 2);
+
+      document.getElementById('diag-modal-body').innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <button class="btn btn-sm" onclick="copyTextToClipboard('${s.id}', 'Copied Station ID ${s.id}')">Copy Station ID (${s.id})</button>
+          <button class="btn btn-sm" onclick="copyTextToClipboard('${s.lat}, ${s.lon}', 'Copied GPS Coordinates')">Copy GPS (${s.lat.toFixed(4)}, ${s.lon.toFixed(4)})</button>
+          <a class="btn btn-sm" href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}" target="_blank" rel="noopener">Open in Google Maps ↗</a>
+          <button class="btn btn-primary btn-sm" onclick="copyDiagnosticsJson()">Copy NTCIP / JSON Payload</button>
+        </div>
+        <div class="mono" style="font-size:0.7rem;color:#94a3b8;background:var(--bg-inset);padding:8px;border-radius:5px;border:1px solid var(--border-subtle);">
+          NTCIP 1209 / Wavetronix Click 650 Reference: UDP Port 161 (SNMP) • TCP Port 10001 (Serial Bridge) • Source: ${s.source}
+        </div>
+        <pre id="diag-json-pre" class="json-pre">${payload}</pre>
+      `;
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeDiagnosticsModal() {
+      const modal = document.getElementById('diag-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function copyDiagnosticsJson() {
+      const pre = document.getElementById('diag-json-pre');
+      if (pre) copyTextToClipboard(pre.textContent, 'Copied station JSON payload');
+    }
+
+    function copyTextToClipboard(text, toastMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(toastMsg || 'Copied to clipboard');
+      } catch (e) {
+        showToast('Clipboard copy failed');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Filter state handlers, view refresh, and app startup
+    function updateHeaderAndStatusCounters() {
+      const all = state.sensors;
+      const online = all.filter(s => s.status === 'ONLINE').length;
+      const degraded = all.filter(s => s.status === 'DEGRADED').length;
+      const offline = all.filter(s => s.status === 'OFFLINE').length;
+      const newlyDiscovered = all.filter(s => s.isNewFromApi).length;
+
+      document.getElementById('hdr-online').textContent = online;
+      document.getElementById('hdr-degraded').textContent = degraded;
+      document.getElementById('hdr-offline').textContent = offline;
+      document.getElementById('hdr-new').textContent = newlyDiscovered;
+
+      const statusPool = getFilteredSensors('status');
+      document.getElementById('cnt-all').textContent = statusPool.length;
+      document.getElementById('cnt-online').textContent = statusPool.filter(s => s.status === 'ONLINE').length;
+      document.getElementById('cnt-degraded').textContent = statusPool.filter(s => s.status === 'DEGRADED').length;
+      document.getElementById('cnt-offline').textContent = statusPool.filter(s => s.status === 'OFFLINE').length;
+      document.getElementById('cnt-new').textContent = statusPool.filter(s => s.isNewFromApi).length;
+    }
+
+    function refreshAllViews() {
+      updateHeaderAndStatusCounters();
+      buildDistrictCards();
+      buildCityCards();
+      buildModelCards();
+      buildCorridorCards();
+      renderInteractiveIowaMap();
+      renderRadarCards();
+      updateCsvLoggerDrawerUi();
+    }
+
+    function setDistrictFilter(d) {
+      state.selectedDistrict = d;
+      state.currentPage = 1;
+      refreshAllViews();
+    }
+
+    function setMetroFilter(m) {
+      state.selectedMetro = m;
+      state.currentPage = 1;
+      zoomToMetroPreset(m);
+      refreshAllViews();
+    }
+
+    function setModelFilter(mod) {
+      state.selectedModel = mod;
+      state.currentPage = 1;
+      refreshAllViews();
+    }
+
+    function setCorridorFilter(rt) {
+      state.selectedCorridor = rt;
+      state.currentPage = 1;
+      refreshAllViews();
+    }
+
+    function setStatusFilter(st) {
+      state.selectedStatus = st;
+      state.currentPage = 1;
+      ['ALL', 'ONLINE', 'DEGRADED', 'OFFLINE', 'NEW'].forEach(key => {
+        const el = document.getElementById(`pill-status-${key}`);
+        if (el) el.classList.toggle('active', key === st);
+      });
+      refreshAllViews();
+    }
+
+    function handleSearchInput(val) {
+      state.searchQuery = val;
+      state.currentPage = 1;
+      refreshAllViews();
+    }
+
+    function changePageSize(val) {
+      state.pageSize = parseInt(val, 10) || 24;
+      state.currentPage = 1;
+      renderRadarCards();
+    }
+
+    function changePage(delta) {
+      state.currentPage = Math.max(1, state.currentPage + delta);
+      renderRadarCards();
+    }
+
+    function resetAllFilters() {
+      state.selectedDistrict = 'ALL';
+      state.selectedMetro = 'ALL';
+      state.selectedModel = 'ALL';
+      state.selectedCorridor = 'ALL';
+      state.selectedStatus = 'ALL';
+      state.searchQuery = '';
+      state.highlightedSensorId = null;
+      state.currentPage = 1;
+      const searchEl = document.getElementById('search-input');
+      if (searchEl) searchEl.value = '';
+      setStatusFilter('ALL');
+      resetMapZoom();
+    }
+
+    function toggleDrawer(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden');
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+
+    function startHeaderClock() {
+      const tick = () => {
+        const el = document.getElementById('hdr-clock');
+        if (el) {
+          el.textContent = new Date().toLocaleTimeString('en-US', {
+            timeZone: 'America/Chicago',
+            hour12: false
+          }) + ' CST';
+        }
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    document.addEventListener('DOMContentLoaded', function initMonitorApp() {
+      try {
+        state.pageLoadCount = incrementAndGetPageLoadCount();
+        loadCsvLoggerState();
+        state.sensors = buildBaselineInventory();
+
+        // Merge any previously discovered API stations (auto-clearing NEW badge after 2 refreshes)
+        const cachedDiscovered = loadPersistedDiscoveredSensors(state.pageLoadCount);
+        cachedDiscovered.forEach(item => {
+          if (!state.sensors.some(s => s.id.toUpperCase() === item.id.toUpperCase())) {
+            state.sensors.push(item);
+          }
+        });
+
+        setupMapPanning();
+        startHeaderClock();
+        refreshAllViews();
+        pollLiveApiFeed(false);
+      } catch (err) {
+        const banner = document.getElementById('runtime-error-banner');
+        if (banner) {
+          banner.textContent = `[INIT ERROR] ${err.stack || err.message}`;
+          banner.classList.remove('hidden');
+        }
+      }
+    });
+  </script>
+</body>
+</html>
